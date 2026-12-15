@@ -5,8 +5,10 @@
 -- A visit: coming within ARRIVE_YARDS of a saved spot you can mine. It
 -- counts as "likely back" or "not back yet" by VeinKeeper's timer then, and
 -- ends as a hit (you mine it) or a miss (you go LEAVE_YARDS away without
--- mining it). Visits in combat, on a flight path or while dead aren't
--- counted; neither is finding a new vein (that's not a saved spot yet).
+-- mining it). A miss also tells respawn learning the vein wasn't back when
+-- you arrived (ns:FoundEmpty, Spots.lua). Visits in combat, on a flight
+-- path or while dead aren't counted; neither is finding a new vein (that's
+-- not a saved spot yet).
 --
 -- VeinKeeperDB.visits[node name] = { up hits, up visits, early hits, early visits }
 --
@@ -27,6 +29,7 @@ local MIN_CHANCE_VISITS = 10 -- before this, no chance in tooltips
 local VERDICT_UP, VERDICT_EARLY = 20, 10 -- visits needed for /vk pool's verdict
 
 local visiting = {} -- spot -> "up" or "early", while you're at it
+local arrived = {}  -- spot -> time() you came within ARRIVE_YARDS
 local cooling = {}  -- spots whose visit ended: not visited again until you've left
 local lastX, lastY
 
@@ -41,7 +44,9 @@ end
 
 local function Finish(spot, hit)
 	local state = visiting[spot]
-	visiting[spot], cooling[spot] = nil, true
+	local t = arrived[spot]
+	visiting[spot], arrived[spot], cooling[spot] = nil, nil, true
+	if not hit and t then ns:FoundEmpty(spot, t) end
 	local c = Counts(spot.lastOre)
 	if state == "up" then
 		c[2] = c[2] + 1
@@ -77,6 +82,7 @@ local function Tick()
 	for _, spot in ipairs(ns:SpotsNear(wx, wy, inst, ARRIVE_YARDS)) do
 		if not visiting[spot] and not cooling[spot] and ns:CanMine(spot) then
 			visiting[spot] = ns:Wait(spot) <= 0 and "up" or "early"
+			arrived[spot] = time()
 		end
 	end
 end
@@ -99,7 +105,7 @@ ns:On("VK_DATA", function()
 	local present = {}
 	for _, s in ipairs(ns.db.spots) do present[s] = true end
 	for spot in pairs(visiting) do
-		if not present[spot] then visiting[spot] = nil end
+		if not present[spot] then visiting[spot], arrived[spot] = nil, nil end
 	end
 	for spot in pairs(cooling) do
 		if not present[spot] then cooling[spot] = nil end

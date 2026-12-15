@@ -88,7 +88,86 @@ def main():
     check(list(lua3.eval("ns:RespawnGroup('Mithril Deposit')").values()) == [M, TH, TS], "pairs chain into one group")
     check(lua3.eval("ns:Respawn('Small Thorium Vein')")[1] == 3, "all three pool their samples")
 
+    bracketed(check)
     check.finish()
+
+
+def bracketed(check):
+    """Found empty since it was mined, then back: the sample is the middle of
+    the bracket, never more than the upper bound alone."""
+    C = "Copper Vein"
+
+    def fresh():
+        # copper spots at x 100 / 400 / 700, all mined 1000 s ago (clock 1000000)
+        return sandbox.load(FILES, before=db(
+            [spot(100, {C: 1}, last=999000), spot(400, {C: 1}, last=999000), spot(700, {C: 1}, last=999000)],
+            {}))
+
+    def samples(lua):
+        r = lua.eval("ns.db.respawn['Copper Vein']")
+        return list(r.values()) if r else []
+
+    # named sighting: empty at +1000 s, seen up at +2000 s -> 1500
+    lua = fresh()
+    G = lua.globals()
+    lua.execute("ns:FoundEmpty(ns.db.spots[1])")
+    check(lua.eval("ns.db.spots[1].emptyAt") == 1000000, "found empty: saved on the spot")
+    G.clock = 1001000
+    lua.execute("ns:RecordSeen('Copper Vein', 100, 500, 0, 1, 0.1, 0.5, 12, 5)")
+    check(samples(lua) == [1500], "named sighting after an empty: bracketed sample %s (unbracketed would be 2000)"
+          % samples(lua))
+    check(lua.eval("ns.db.spots[1].emptyAt") is None, "the bracket is used up")
+
+    # a later empty while it's seen up (someone else mined it) is ignored
+    G.clock = 1001500
+    lua.execute("ns:FoundEmpty(ns.db.spots[1])")
+    check(lua.eval("ns.db.spots[1].emptyAt") is None, "empty after being seen up: not a lower bound")
+
+    # nameless sighting (WoW Forever): the same bracket, reported for /vk debug
+    G.clock = 1000000
+    lua.execute("ns:FoundEmpty(ns.db.spots[2])")
+    G.clock = 1000600
+    msg = lua.eval("ns:RecordSeenAt(400, 500, 0, 5)")
+    check("1300s (bracketed)" in msg, "nameless sighting: bracketed 1300 s (%s)" % msg)
+
+    # no empty: the plain upper bound, as before
+    msg = lua.eval("ns:RecordSeenAt(700, 500, 0, 5)")
+    check(samples(lua)[-1] == 1600 and "bracketed" not in msg, "no empty: unbracketed 1600 s (%s)" % msg)
+
+    # an "empty" right after mining (multi-tap window) brackets nothing
+    lua = fresh()
+    G = lua.globals()
+    lua.execute("ns.db.spots[1].last = clock - 60; ns:FoundEmpty(ns.db.spots[1])")
+    check(lua.eval("ns.db.spots[1].emptyAt") is None, "empty within the multi-tap window: ignored")
+
+    # re-mining after a visit that found it empty (Pool.lua) brackets too
+    lua = fresh()
+    G = lua.globals()
+
+    def at(x):
+        G.player.x, G.player.y = x / 1000, 0.5
+        for t in list(G.tickers.values()):
+            if not t.cancelled:
+                t.fn()
+
+    at(200)
+    at(100)                     # arrive at spot 1 at +1000 s
+    G.clock = 1000030
+    at(200)                     # walk away without mining it: a miss
+    check(lua.eval("ns.db.spots[1].emptyAt") == 1000000, "walked away from a spot without mining: empty at arrival")
+    G.clock = 1001400
+    G.player.x = 0.1
+    lua.execute("ns:Record('Copper Vein')")
+    check(samples(lua) == [1700], "re-mined after a miss: bracketed (1000 + 2400) / 2 = %s" % samples(lua))
+    check(lua.eval("ns.db.spots[1].emptyAt") is None, "mining starts a new timer: no empty kept")
+
+    # /vk next at a "ready" spot marks it empty too
+    lua = fresh()
+    G = lua.globals()
+    G.clock = 1000000 + 600 * 4        # well past the 10 min default: all ready
+    G.player.x, G.player.y = 0.7, 0.5
+    lua.execute("ns:Next()")
+    check(lua.eval("ns.db.spots[3].emptyAt") == G.clock, "/vk next at a ready spot: found empty")
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@
 --   imported       time() it came from another player's export (see Share.lua)
 --   visits, taps   separate visits / total mining casts
 --   minGap         shortest time between two visits: an upper bound on respawn
+--   emptyAt        time() it was last found empty since it was last mined: a
+--                  lower bound on respawn (see Sample)
 --   gx, gy, gN     the average of where you stood to mine, over gN visits
 --   hx, hy, hErr   the Find Minerals hover estimate and yards it may be off
 --                  (x, y combines the two, weighted by accuracy: see Settle)
@@ -264,6 +266,25 @@ local function Learn(ore, sec)
 	wipe(respawnCache) -- every type in its group
 end
 
+-- The spot's vein is back at `now`: a sample of how long `ore` took. On its
+-- own that's an upper bound. If the spot was found empty since it was mined
+-- (emptyAt), the respawn lies between the two, and the sample is the middle
+-- of that bracket. That is never more than the upper bound alone, so a
+-- wrong "empty" (someone else mined it, or it just wasn't looked at) can
+-- only make a sample less tight, never longer. Returns the sample, or nil.
+local function Sample(spot, ore, now)
+	local hi = now - spot.last
+	local empty = spot.emptyAt
+	spot.emptyAt = nil
+	if hi > RESPAWN_MAX_SEC then return end
+	local sec = hi
+	if empty and empty > spot.last + MULTITAP_SEC and empty < now then
+		sec = floor((empty - spot.last + hi) / 2)
+	end
+	Learn(ore, sec)
+	return sec, empty ~= nil and sec < hi
+end
+
 -- Seconds a vein of this ore takes to respawn, and how many samples back it
 -- (0: the setting).
 function ns:Respawn(ore)
@@ -309,7 +330,19 @@ end
 -- one respawn timer from then.
 local checked = setmetatable({}, { __mode = "k" }) -- spot -> time() found empty
 
-function ns:MarkEmpty(spot) checked[spot] = time() end
+function ns:MarkEmpty(spot)
+	checked[spot] = time()
+	self:FoundEmpty(spot)
+end
+
+-- No vein at the spot at time `t` (default now): saved as a lower bound for
+-- the next sample, if it was mined and hasn't been seen up since. The latest
+-- such time is the tightest.
+function ns:FoundEmpty(spot, t)
+	t = t or time()
+	if not spot.last or SeenUp(spot) or t - spot.last <= MULTITAP_SEC then return end
+	spot.emptyAt = max(spot.emptyAt or 0, t)
+end
 
 -- Wait, counting a spot found empty as mined then.
 function ns:WaitChecked(spot)
@@ -619,8 +652,9 @@ function ns:Record(name, guid)
 		if spot.last then
 			spot.minGap = spot.minGap and min(spot.minGap, gap) or gap
 			-- back by now, unless it was already seen up since (that counted)
-			if not SeenUp(spot) then Learn(name, gap) end
+			if not SeenUp(spot) then Sample(spot, name, now) end
 		end
+		spot.emptyAt = nil -- a new timer starts
 	elseif not spot.ores[name] then
 		spot.ores[name] = 1
 	end
@@ -724,7 +758,8 @@ function ns:RecordSeen(name, wx, wy, inst, mapID, x, y, slop, err)
 	end
 	local wasUp = SeenUp(spot)
 	-- the first sighting since it was mined: it was back by now
-	if spot.last and not wasUp then Learn(name, now - spot.last) end
+	if spot.last and not wasUp then Sample(spot, name, now) end
+	spot.emptyAt = nil -- up now: an earlier "empty" brackets nothing later
 	spot.seenAt = now
 	if not spot.ores[name] then
 		spot.ores[name] = 0
@@ -773,11 +808,16 @@ function ns:RecordSeenAt(wx, wy, inst, err)
 	local wasUp = SeenUp(spot)
 	-- the first sighting since it was mined: it was back by now. Which ore is
 	-- up isn't known, so only a sample when they share one timer.
-	local learned = spot.last and not wasUp and OneGroup(spot)
-	if learned then Learn(spot.lastOre, now - spot.last) end
+	local learned, bracketed
+	if spot.last and not wasUp and OneGroup(spot) then
+		learned, bracketed = Sample(spot, spot.lastOre, now)
+	end
+	spot.emptyAt = nil -- up now: an earlier "empty" brackets nothing later
 	spot.seenAt = now
 	if not wasUp then self:Restyle() end
-	return ("marked a saved %s spot up%s"):format(spot.lastOre, learned and ", a respawn sample" or "")
+	return ("marked a saved %s spot up%s"):format(spot.lastOre, not learned and ""
+		or bracketed and (", a respawn sample of %ds (bracketed)"):format(learned)
+		or (", a respawn sample of %ds"):format(learned))
 end
 
 -- A spot from another player's export: `names` (node names, at least one)
@@ -843,6 +883,9 @@ local function MergeMinedDuplicates()
 				a.first, a.last = min(a.first, b.first), max(a.last, b.last)
 				a.minGap = (a.minGap and b.minGap) and min(a.minGap, b.minGap) or a.minGap or b.minGap
 				a.seenAt = max(a.seenAt or 0, b.seenAt or 0)
+				-- only kept while it's after a's (merged) last mine: see FoundEmpty
+				local e = max(a.emptyAt or 0, b.emptyAt or 0)
+				a.emptyAt = e > a.last and e or nil
 				if b.gN then
 					local n = (a.gN or 0) + b.gN
 					a.gx = ((a.gx or 0) * (a.gN or 0) + b.gx * b.gN) / n
