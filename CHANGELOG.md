@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.20
+
+**Changed**
+- Respawn times are learned more precisely. When you pass a saved spot without mining it, skip it on a farm route, or use `/vk next` at a spot that should be back, VeinKeeper notes it was still empty then. The next time the vein shows up, the sample is taken from the middle of the empty-to-back window, not only from when you saw it back. A sample is never longer than before, so a spot someone else mined can't make timers longer.
+
 ## 1.2.19
 
 **Changed**
