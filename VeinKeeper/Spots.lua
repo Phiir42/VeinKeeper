@@ -182,9 +182,35 @@ end
 ---------------------------------------------------------------------------
 -- Respawn timing
 ---------------------------------------------------------------------------
--- Its dot was seen on the minimap since it was last mined.
+-- Linked spots (Links.lua) share one vein, so the timer belongs to the
+-- group: what happened last at any of them says where the vein is. That's
+-- the transitive group, as /vk links shows it (a real pool of 3 has ends too
+-- far apart to pair directly); Links.lua's bar keeps false pairs rare.
+--
+-- The latest event at another spot linked with this one: its time, the
+-- spot, and "mined" or "seen" (its dot). nil when the spot has no links, so
+-- unlinked spots time exactly as on their own.
+local function LinkEvent(spot)
+	local linked = ns.LinkedSpots and ns:LinkedSpots(spot)
+	if not linked then return end
+	local t, at, kind
+	for _, s in ipairs(linked) do
+		if s ~= spot then
+			if s.last and (not t or s.last > t) then t, at, kind = s.last, s, "mined" end
+			if s.seenAt and (not t or s.seenAt > t) then t, at, kind = s.seenAt, s, "seen" end
+		end
+	end
+	return t, at, kind
+end
+function ns:LinkEvent(spot) return LinkEvent(spot) end
+
+-- Its dot was seen on the minimap since it was last mined, and since
+-- anything happened at a linked spot (a later mine or sighting there means
+-- the vein moved on).
 local function SeenUp(spot)
-	return spot.seenAt ~= nil and (not spot.last or spot.seenAt > spot.last)
+	if spot.seenAt == nil or (spot.last and spot.seenAt <= spot.last) then return false end
+	local t = LinkEvent(spot)
+	return not t or spot.seenAt > t
 end
 function ns:SeenUp(spot) return SeenUp(spot) end
 
@@ -309,20 +335,41 @@ end
 -- of that bracket. That is never more than the upper bound alone, so a
 -- wrong "empty" (someone else mined it, or it just wasn't looked at) can
 -- only make a sample less tight, never longer. The sample counts for the
--- ore (and its group) and for the spot's own timer. Returns the sample, or nil.
+-- ore (and its group) and for the spot's own timer.
+--
+-- A linked spot mined after this one restarted the group's timer, so the
+-- sample runs from that mine instead. Only when this spot was found empty
+-- after it, though: otherwise its vein may have been up all along, and the
+-- sample would come out short. Returns the sample and whether it was
+-- bracketed, or nil.
 local function Sample(spot, ore, now)
-	local hi = now - spot.last
 	local empty = spot.emptyAt
 	spot.emptyAt = nil
-	if hi > RESPAWN_MAX_SEC then return end
-	local sec = hi
-	if empty and empty > spot.last + MULTITAP_SEC and empty < now then
-		sec = floor((empty - spot.last + hi) / 2)
+	local from -- the latest mine at a linked spot, if after this one's
+	local linked = ns.LinkedSpots and ns:LinkedSpots(spot)
+	if linked then
+		for _, s in ipairs(linked) do
+			if s ~= spot and s.last and s.last < now and (not from or s.last > from) then from = s.last end
+		end
+		if from and spot.last and from <= spot.last then from = nil end
 	end
+	local lo
+	if from then
+		if not (empty and empty > from + MULTITAP_SEC and empty < now) then return end
+		lo = empty - from
+	else
+		-- seen up since its mine: that sighting was the sample
+		if not spot.last or (spot.seenAt and spot.seenAt > spot.last) then return end
+		from = spot.last
+		if empty and empty > from + MULTITAP_SEC and empty < now then lo = empty - from end
+	end
+	local hi = now - from
+	if hi > RESPAWN_MAX_SEC then return end
+	local sec = lo and floor((lo + hi) / 2) or hi
 	if sec <= MULTITAP_SEC then return end
 	Learn(ore, sec)
 	AddSpotSample(spot, sec)
-	return sec, empty ~= nil and sec < hi
+	return sec, lo ~= nil
 end
 
 -- Seconds a vein of this ore takes to respawn, and how many samples back it
@@ -366,10 +413,17 @@ end
 function ns:SpotRespawn(spot) return SpotRespawn(spot) end
 
 -- Seconds until the spot is likely back (<= 0: likely up now). A vein seen
--- on the minimap since it was last mined counts as up.
+-- on the minimap since it was last mined counts as up. A linked spot can't
+-- be back sooner than one respawn after the last mine or sighting at any of
+-- its group: a sighting elsewhere means the vein is there, and it comes
+-- back here at the earliest one respawn after someone mines it.
 function ns:Wait(spot)
-	if SeenUp(spot) or not spot.last then return 0 end -- never mined: imported
-	return SpotRespawn(spot) - (time() - spot.last)
+	if SeenUp(spot) then return 0 end
+	local from = spot.last
+	local t = LinkEvent(spot)
+	if t and (not from or t > from) then from = t end
+	if not from then return 0 end -- never mined: imported
+	return SpotRespawn(spot) - (time() - from)
 end
 
 -- Spots found empty this session (by /vk next or a farm route): skipped for
@@ -386,7 +440,12 @@ end
 -- such time is the tightest.
 function ns:FoundEmpty(spot, t)
 	t = t or time()
-	if not spot.last or SeenUp(spot) or t - spot.last <= MULTITAP_SEC then return end
+	if SeenUp(spot) then return end
+	if spot.last then
+		if t - spot.last <= MULTITAP_SEC then return end
+	elseif not LinkEvent(spot) then
+		return -- never mined and not linked: brackets nothing
+	end
 	spot.emptyAt = max(spot.emptyAt or 0, t)
 end
 
@@ -712,11 +771,9 @@ function ns:Record(name, guid)
 	if newVisit then
 		spot.visits = spot.visits + 1
 		spot.ores[name] = (spot.ores[name] or 0) + 1
-		if spot.last then
-			spot.minGap = spot.minGap and min(spot.minGap, gap) or gap
-			-- back by now, unless it was already seen up since (that counted)
-			if not SeenUp(spot) then Sample(spot, name, now) end
-		end
+		if spot.last then spot.minGap = spot.minGap and min(spot.minGap, gap) or gap end
+		-- back by now, unless it was already seen up since (that counted)
+		if not SeenUp(spot) then Sample(spot, name, now) end
 		spot.emptyAt = nil -- a new timer starts
 	elseif not spot.ores[name] then
 		spot.ores[name] = 1
@@ -822,7 +879,7 @@ function ns:RecordSeen(name, wx, wy, inst, mapID, x, y, slop, err)
 	local wasUp = SeenUp(spot)
 	self:Fire("VK_STATE", spot, true, now, spot.last) -- for Links.lua
 	-- the first sighting since it was mined: it was back by now
-	if spot.last and not wasUp then Sample(spot, name, now) end
+	if not wasUp then Sample(spot, name, now) end
 	spot.emptyAt = nil -- up now: an earlier "empty" brackets nothing later
 	spot.seenAt = now
 	if not spot.ores[name] then
@@ -876,7 +933,7 @@ function ns:RecordSeenAt(wx, wy, inst, err)
 	-- own timer is skipped too: ores not in one group at one spot may be two
 	-- neighbouring veins saved as one.
 	local learned, bracketed
-	if spot.last and not wasUp and OneGroup(spot) then
+	if not wasUp and OneGroup(spot) then
 		learned, bracketed = Sample(spot, spot.lastOre, now)
 	end
 	spot.emptyAt = nil -- up now: an earlier "empty" brackets nothing later

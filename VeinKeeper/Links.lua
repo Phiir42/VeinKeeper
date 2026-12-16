@@ -30,8 +30,8 @@
 -- Spots closer than LINK_MIN_YARDS aren't paired: they can be one vein saved
 -- twice, where a visit to both finds it at only one.
 --
--- Nothing here changes timers yet: links are only reported (/vk links and
--- the pin tooltip).
+-- Links are reported (/vk links, the pin tooltip) and used for timers: a
+-- linked group shares one timer (LinkEvent in Spots.lua).
 local _, ns = ...
 local L = ns.L
 

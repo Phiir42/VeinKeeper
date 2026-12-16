@@ -46,9 +46,10 @@ class World:
                 self.mine(x, now)  # another player took it
 
 
-def walk(world, loops, step=40, every=None):
+def walk(world, loops, step=40, every=None, setup=None):
     """A Lua sandbox after `loops` farm loops through every point of `world`;
-    every(lua, loop) runs after each loop if given."""
+    setup(lua) runs once the points are saved (spot ids 1, 2... in x order),
+    every(lua, loop) after each loop."""
     lua = sandbox.load(FILES, before="combat = false UnitAffectingCombat = function() return combat end")
     G = lua.globals()
     points = sorted(world.up)
@@ -64,6 +65,8 @@ def walk(world, loops, step=40, every=None):
         G.player.x, G.player.y = x / 1000, 0.5
         lua.execute("ns:Record(%r)" % C)
     G.clock = G.clock + 3600
+    if setup:
+        setup(lua)
     if world.stagger:
         for i, pool in enumerate(world.pools):
             if i % 2:
@@ -124,6 +127,8 @@ def main():
              every=lambda lua, loop: ever.update(links(lua)))
         check(ever == set(), "out-of-step independent world %d (others mine %d%%): never a link (%s)"
               % (seed, others * 100, ever))
+
+    linked_timers(check)
 
     # /vk links and the tooltip
     lua = walk(World(pools, random.Random(1), others=0.02), loops=250)
@@ -215,6 +220,94 @@ def main():
     check(lua.eval("next(ns.db.links)") is None, "/vk pool reset clears the links")
 
     check.finish()
+
+
+LINKED = "{ 0, 40, 40, 20, 20, 20 }"  # counts that pass Links.lua's bar
+
+
+def farm(pools, seed, others, inject, stagger=False, loops=150):
+    """Walk a world with `inject` (pair keys) linked from the start, as if
+    learned, and no respawn learned yet. Returns the likely-back hit rate,
+    the lowest ore estimate after the first 10 loops, and the links at the end."""
+    lows = []
+
+    def setup(lua):
+        for k in inject:
+            lua.execute("ns.db.links[%r] = %s" % (k, LINKED))
+        lua.execute("wipe(ns.db.respawn) for _, s in ipairs(ns.db.spots) do s.rs = nil end ns:Fire('VK_DATA')")
+
+    def every(lua, loop):
+        if loop >= 10:
+            lows.append(lua.eval("ns:Respawn('Copper Vein')")[0])
+
+    lua = walk(World(pools, random.Random(seed), others=others, stagger=stagger), loops=loops, setup=setup, every=every)
+    c = list(lua.eval("ns.db.visits['Copper Vein']").values())
+    return c[0] / c[1], min(lows), links(lua)
+
+
+def linked_timers(check):
+    """Links change timers: a linked spot waits one respawn after the last
+    mine or sighting anywhere in its group, and samples run from the group's
+    last mine. Checked in the simulated worlds (true respawn 500-700 s)."""
+    pools = [[100, 160], [220, 280], [500], [560]]
+    for seed in (1, 2, 3):
+        alone, low0, _ = farm(pools, seed, 0.02, [])
+        used, low, _ = farm(pools, seed, 0.02, ["1:2", "3:4"])
+        check(used >= alone + 0.1, "pooled world %d: likely-back spots had a vein %d%% of the time, %d%% without links"
+              % (seed, used * 100, alone * 100))
+        check(low >= 500 and low0 >= 500, "pooled world %d: the estimate never dropped below 500 s (%d, %d)" % (seed, low, low0))
+    solo = [[100], [160], [220], [280], [340], [400]]
+    for seed in (1, 2, 3):
+        alone, _, _ = farm(solo, seed, 0.02, [], stagger=True)
+        used, low, left = farm(solo, seed, 0.02, ["1:2", "3:4"], stagger=True)
+        check(left == set() and used >= alone - 0.05 and low >= 500,
+              "independent world %d with a false link: it dissolves (%s), hit rate %d%% vs %d%%, estimate >= 500 (%d)"
+              % (seed, left, used * 100, alone * 100, low))
+
+    # the rules, one at a time: spots 1 and 2 linked, 3 on its own
+    lua = sandbox.load(FILES, before="""clock = 1000000
+      VeinKeeperDB = { respawnSeeded = true, seenNote = true, spots = {
+        { map = 1, x = 0.1, y = 0.5, wx = 100, wy = 500, inst = 0, ores = { ["Copper Vein"] = 1 }, lastOre = "Copper Vein", first = 1, last = clock - 2000, visits = 1, taps = 1 },
+        { map = 1, x = 0.16, y = 0.5, wx = 160, wy = 500, inst = 0, ores = { ["Copper Vein"] = 1 }, lastOre = "Copper Vein", first = 1, last = clock - 100, visits = 1, taps = 1 },
+        { map = 1, x = 0.5, y = 0.5, wx = 500, wy = 500, inst = 0, ores = { ["Copper Vein"] = 1 }, lastOre = "Copper Vein", first = 1, last = clock - 2000, visits = 1, taps = 1 },
+      }, links = { ["1:2"] = %s } }""" % LINKED)
+    G = lua.globals()
+
+    def wait(i):
+        return lua.eval("ns:Wait(ns.db.spots[%d])" % i)
+
+    check(wait(3) == 600 - 2000, "unlinked spot: its own timer (mined 2000 s ago, 600 s respawn)")
+    check(wait(1) == 500, "linked spot mined 2000 s ago, its partner 100 s ago: back in 500 s, not ready (%s)" % wait(1))
+    lua.execute("ns.db.spots[2].seenAt = clock - 50")
+    check(wait(1) == 550, "the partner seen up 50 s ago: the vein is there, back here 550 s from now at the earliest")
+    lua.execute("""
+      tip = {}
+      GameTooltip = setmetatable({}, { __index = function(_, k) return function(_, a, b)
+        if k == 'AddDoubleLine' then tip[#tip + 1] = a .. ': ' .. b end end end })
+      ns:ShowTooltip({}, ns.db.spots[1])
+    """)
+    check("Vein seen at a linked spot: 50s ago" in list(lua.eval("tip").values()),
+          "tooltip names the linked sighting (%s)" % list(lua.eval("tip").values()))
+    # an older sighting of spot 1 is stale once its partner was seen after it
+    lua.execute("ns.db.spots[1].seenAt = clock - 80")
+    check(lua.eval("ns:SeenUp(ns.db.spots[1])") is False, "a sighting older than the partner's isn't up any more")
+    lua.execute("ns.db.spots[1].seenAt = nil ns.db.spots[2].seenAt = nil")
+
+    # spot 1 back without being found empty after the partner's mine: no sample
+    # (its vein may have been up before), and none from its own old mine either
+    lua.execute("ns:RecordSeen('Copper Vein', 100, 500, 0, 1, 0.1, 0.5, 12, 5)")
+    check(lua.eval("ns.db.respawn['Copper Vein']") is None, "back after a partner's mine, not found empty since: no sample")
+    # found empty 200 s after the partner's mine, up 900 s after it: bracketed from that mine
+    lua.execute("ns.db.spots[1].seenAt = nil ns.db.spots[1].last = clock - 3000 ns.db.spots[2].last = clock - 900")
+    lua.execute("ns:FoundEmpty(ns.db.spots[1], clock - 700)")
+    lua.execute("ns:RecordSeen('Copper Vein', 100, 500, 0, 1, 0.1, 0.5, 12, 5)")
+    r = lua.eval("ns.db.respawn['Copper Vein']")
+    check(r and list(r.values()) == [550], "found empty after the partner's mine: sample (200 + 900) / 2 = %s, not 3000"
+          % (list(r.values()) if r else None))
+
+    # a never-mined linked spot can be found empty (it brackets the group's timer)
+    lua.execute("ns.db.spots[1].last = nil ns.db.spots[1].seenAt = nil ns:FoundEmpty(ns.db.spots[1], clock)")
+    check(lua.eval("ns.db.spots[1].emptyAt") == G.clock, "never mined but linked: found empty is kept")
 
 
 if __name__ == "__main__":

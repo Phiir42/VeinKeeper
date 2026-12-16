@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- Linked spawn points now shape respawn timers. Linked spots share one vein, so they share one timer: none of them is likely back until one respawn after the last time any of them was mined, or after its vein was seen at one of them. The tooltip says when a linked spot's mine or sighting is what the timer runs from. Respawn samples at a linked spot run from the group's last mine, but only once that spot was found empty after it, so samples don't come out too short. In simulated farming, the share of likely-back spots that really had a vein went from about 55% to 75%. Spots without links time exactly as before, and you'll only see a change once links have been learned (`/vk links`).
+
 ## 1.2.22
 
 **New**

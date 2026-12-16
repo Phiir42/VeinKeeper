@@ -117,6 +117,12 @@ function ns:ShowTooltip(owner, spot, nearby, noClick)
 	elseif not ready then
 		tt:AddDoubleLine(L["Likely back in"], self:FormatTime(self:Wait(spot)), 1, 1, 1, r, g, b)
 	end
+	-- a linked spot's mine or sighting, if that's what the timer runs from
+	local lt, _, kind = self:LinkEvent(spot)
+	if lt and lt > (spot.last or 0) and lt > (spot.seenAt or 0) then
+		tt:AddDoubleLine(kind == "seen" and L["Vein seen at a linked spot"] or L["Linked spot mined"],
+			L["%s ago"]:format(self:FormatTime(time() - lt)), 1, 1, 1, r, g, b)
+	end
 	if spot.last then
 		local sec, n = self:Respawn(spot.lastOre)
 		local own, ownN = self:SpotRespawn(spot)
