@@ -10,6 +10,8 @@
 --   imported       time() it came from another player's export (see Share.lua)
 --   visits, taps   separate visits / total mining casts
 --   minGap         shortest time between two visits: an upper bound on respawn
+--   rs             this spot's latest respawn samples in seconds, oldest first
+--                  (see SpotRespawn)
 --   emptyAt        time() it was last found empty since it was last mined: a
 --                  lower bound on respawn (see Sample)
 --   gx, gy, gN     the average of where you stood to mine, over gN visits
@@ -266,12 +268,46 @@ local function Learn(ore, sec)
 	wipe(respawnCache) -- every type in its group
 end
 
+-- Per-spot samples: the last SPOT_KEEP kept on the spot (spot.rs), so an
+-- old fast return (a neighbouring vein taken for this one) ages out.
+local SPOT_KEEP = 6
+local spotEst = setmetatable({}, { __mode = "k" }) -- spot -> its own estimate, cached
+
+local function AddSpotSample(spot, sec)
+	local list = spot.rs
+	if not list then
+		list = {}
+		spot.rs = list
+	end
+	list[#list + 1] = floor(sec)
+	while #list > SPOT_KEEP do table.remove(list, 1) end
+	spotEst[spot] = nil
+end
+
+-- The lower quartile of a spot's own samples (the same rule as an ore's), or
+-- nil without any.
+local function SpotOwn(spot)
+	local est = spotEst[spot]
+	if est == nil then
+		est = false
+		if spot.rs and #spot.rs > 0 then
+			local sorted = {}
+			for i, v in ipairs(spot.rs) do sorted[i] = v end
+			table.sort(sorted)
+			est = sorted[max(1, floor(#sorted / 4 + 0.5))]
+		end
+		spotEst[spot] = est
+	end
+	return est or nil
+end
+
 -- The spot's vein is back at `now`: a sample of how long `ore` took. On its
 -- own that's an upper bound. If the spot was found empty since it was mined
 -- (emptyAt), the respawn lies between the two, and the sample is the middle
 -- of that bracket. That is never more than the upper bound alone, so a
 -- wrong "empty" (someone else mined it, or it just wasn't looked at) can
--- only make a sample less tight, never longer. Returns the sample, or nil.
+-- only make a sample less tight, never longer. The sample counts for the
+-- ore (and its group) and for the spot's own timer. Returns the sample, or nil.
 local function Sample(spot, ore, now)
 	local hi = now - spot.last
 	local empty = spot.emptyAt
@@ -281,7 +317,9 @@ local function Sample(spot, ore, now)
 	if empty and empty > spot.last + MULTITAP_SEC and empty < now then
 		sec = floor((empty - spot.last + hi) / 2)
 	end
+	if sec <= MULTITAP_SEC then return end
 	Learn(ore, sec)
+	AddSpotSample(spot, sec)
 	return sec, empty ~= nil and sec < hi
 end
 
@@ -311,10 +349,16 @@ function ns:RespawnSamples(ore)
 	return respawnN[ore] or 0
 end
 
--- This spot's respawn: its ore's, or sooner if it has come back faster.
+-- This spot's respawn: its ore's, or sooner if its own samples say it comes
+-- back faster. Never later: every sample is an upper bound set by when you
+-- happened to come back, so a spot whose returns are late mostly says
+-- something about your route (or a shared spawn pool), not about the spot.
+-- Also returns how many of the spot's own samples it rests on (0: the ore's).
 local function SpotRespawn(spot)
 	local sec = ns:Respawn(spot.lastOre)
-	return spot.minGap and min(sec, spot.minGap) or sec
+	local own = SpotOwn(spot)
+	if own and own < sec then return own, #spot.rs end
+	return sec, 0
 end
 
 function ns:SpotRespawn(spot) return SpotRespawn(spot) end
@@ -807,7 +851,9 @@ function ns:RecordSeenAt(wx, wy, inst, err)
 	if spot.last and now - spot.last < MULTITAP_SEC then return "the spot was just mined" end
 	local wasUp = SeenUp(spot)
 	-- the first sighting since it was mined: it was back by now. Which ore is
-	-- up isn't known, so only a sample when they share one timer.
+	-- up isn't known, so only a sample when they share one timer. The spot's
+	-- own timer is skipped too: ores not in one group at one spot may be two
+	-- neighbouring veins saved as one.
 	local learned, bracketed
 	if spot.last and not wasUp and OneGroup(spot) then
 		learned, bracketed = Sample(spot, spot.lastOre, now)
@@ -886,6 +932,7 @@ local function MergeMinedDuplicates()
 				-- only kept while it's after a's (merged) last mine: see FoundEmpty
 				local e = max(a.emptyAt or 0, b.emptyAt or 0)
 				a.emptyAt = e > a.last and e or nil
+				for _, v in ipairs(b.rs or {}) do AddSpotSample(a, v) end
 				if b.gN then
 					local n = (a.gN or 0) + b.gN
 					a.gx = ((a.gx or 0) * (a.gN or 0) + b.gx * b.gN) / n
@@ -917,6 +964,15 @@ local function Migrate()
 		if s.hErr and not s.hBest then s.hBest = max(s.hErr, 5) end
 	end
 	-- respawn learning starts from the fastest return already seen per spot
+	-- spot timers start from the fastest return already seen there
+	if not ns.db.spotRespawnSeeded then
+		ns.db.spotRespawnSeeded = true
+		for _, s in ipairs(ns.db.spots) do
+			if s.minGap and s.minGap > MULTITAP_SEC and s.minGap <= RESPAWN_MAX_SEC and not s.rs then
+				AddSpotSample(s, s.minGap)
+			end
+		end
+	end
 	if not ns.db.respawnSeeded then
 		ns.db.respawnSeeded = true
 		for _, s in ipairs(ns.db.spots) do

@@ -89,7 +89,79 @@ def main():
     check(lua3.eval("ns:Respawn('Small Thorium Vein')")[1] == 3, "all three pool their samples")
 
     bracketed(check)
+    spot_timers(check)
     check.finish()
+
+
+def with_fields(s, extra):
+    """A spot() string with more fields."""
+    return s[:-2] + ", " + extra + " }"
+
+
+def spot_timers(check):
+    """Each spot keeps its last few samples; its timer is their lower quartile,
+    only ever sooner than its ore's."""
+    C = "Copper Vein"
+    ore = {C: [1200] * 24}  # the ore's estimate: 1200 s
+
+    lua = sandbox.load(FILES, before=db(
+        [spot(100, {C: 1}, last=999000), spot(400, {C: 1}, last=996000),
+         with_fields(spot(700, {C: 1}, last=999100), "rs = { 300, 300, 900, 900, 900, 900 }")],
+        ore))
+    G = lua.globals()
+
+    def timer(i):
+        return tuple(lua.eval("ns:SpotRespawn(ns.db.spots[%d])" % i))
+
+    check(timer(1) == (1200, 0), "no samples of its own: the ore's 1200 s")
+
+    # a sighting 1000 s after mining is a sample for the spot itself
+    lua.execute("ns:RecordSeen('Copper Vein', 100, 500, 0, 1, 0.1, 0.5, 12, 5)")
+    check(list(lua.eval("ns.db.spots[1].rs").values()) == [1000], "a sighting is a sample for the spot")
+    check(timer(1) == (1000, 1), "and its timer comes down to it: %s" % (timer(1),))
+
+    # one late return (4000 s) doesn't make a spot slower than its ore
+    lua.execute("ns:RecordSeen('Copper Vein', 400, 500, 0, 1, 0.4, 0.5, 12, 5)")
+    check(list(lua.eval("ns.db.spots[2].rs").values()) == [4000], "late sample kept")
+    check(timer(2) == (1200, 0), "but the timer stays the ore's: %s" % (timer(2),))
+
+    # spot 3: lower quartile of 6 is the 2nd fastest -> 300 for now
+    check(timer(3) == (300, 6), "two fast samples of six: %s" % (timer(3),))
+    lua.execute("ns:RecordSeen('Copper Vein', 700, 500, 0, 1, 0.7, 0.5, 12, 5)")  # 900 s after mining
+    check(list(lua.eval("ns.db.spots[3].rs").values()) == [300, 900, 900, 900, 900, 900], "the oldest sample ages out")
+    check(timer(3) == (900, 6), "one fast sample left of six: the timer is 900 s (%s)" % (timer(3),))
+    check(tuple(lua.eval("ns:Respawn('Copper Vein')")) == (1200, 24), "the ore's estimate is unchanged")
+
+    # the tooltip says the spot's own timer is in use
+    lua.execute("""
+      tip = {}
+      GameTooltip = setmetatable({}, { __index = function(_, k) return function(_, a, b)
+        if k == 'AddDoubleLine' then tip[#tip + 1] = a .. ': ' .. b end end end })
+      ns:ShowTooltip({}, ns.db.spots[3])
+    """)
+    lines = list(lua.eval("tip").values())
+    check("Respawn: ~15m (this spot, 6)" in lines, "tooltip: the spot's own timer (%s)" % [l for l in lines if "Respawn" in l])
+
+    # a wait uses the spot's timer: spot 3 was seen up, mine it and check
+    G.player.x, G.player.y = 0.7, 0.5
+    G.clock = G.clock + 600
+    lua.execute("ns:Record('Copper Vein')")
+    check(lua.eval("ns:Wait(ns.db.spots[3])") == 900, "just mined: back in the spot's 900 s, not the ore's 1200")
+
+    # seeding from the fastest return seen before spot timers existed
+    seed = sandbox.load(FILES, before=db(
+        [with_fields(spot(100, {C: 2}, last=999000), "minGap = 800"),
+         with_fields(spot(400, {C: 2}, last=999000), "minGap = 60")], {}))
+    check(list(seed.eval("ns.db.spots[1].rs").values()) == [800], "an old minGap seeds the spot's samples")
+    check(seed.eval("ns.db.spots[2].rs") is None, "one inside the multi-tap window doesn't")
+    check(seed.eval("ns.db.spotRespawnSeeded") is True, "seeded once")
+
+    # two mined spots of one vein merge at load: their samples go together
+    merged = sandbox.load(FILES, before=db(
+        [with_fields(spot(100, {C: 1}, last=999000), "rs = { 500 }"),
+         with_fields(spot(103, {C: 1}, last=998000), "rs = { 700 }")], {}))
+    check(merged.eval("#ns.db.spots") == 1, "duplicates merged")
+    check(sorted(merged.eval("ns.db.spots[1].rs").values()) == [500, 700], "and their samples kept together")
 
 
 def bracketed(check):

@@ -119,9 +119,16 @@ function ns:ShowTooltip(owner, spot, nearby, noClick)
 	end
 	if spot.last then
 		local sec, n = self:Respawn(spot.lastOre)
-		tt:AddDoubleLine(L["Respawn"],
-			n > 0 and L["~%s (learned, %d)"]:format(self:FormatTime(sec), n) or L["~%s (setting)"]:format(self:FormatTime(sec)),
-			1, 1, 1, GREY, GREY, GREY)
+		local own, ownN = self:SpotRespawn(spot)
+		local text
+		if ownN > 0 then
+			text = L["~%s (this spot, %d)"]:format(self:FormatTime(own), ownN)
+		elseif n > 0 then
+			text = L["~%s (learned, %d)"]:format(self:FormatTime(sec), n)
+		else
+			text = L["~%s (setting)"]:format(self:FormatTime(sec))
+		end
+		tt:AddDoubleLine(L["Respawn"], text, 1, 1, 1, GREY, GREY, GREY)
 	end
 	local chance, visits = self:UpChance(spot)
 	if chance then

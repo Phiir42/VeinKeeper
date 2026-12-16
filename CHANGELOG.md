@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**Changed**
+- Each spot learns its own respawn timer from its last six returns (mining it again, seeing its dot, including the new bracketed samples). A spot that keeps coming back faster than its ore's estimate gets the shorter timer, and the tooltip's Respawn line shows "this spot". A spot's timer is never longer than its ore's. Before, a spot only used the single fastest return ever seen there, so one odd fast return stuck forever; now it ages out. Existing spots start from that fastest return.
+
 ## 1.2.20
 
 **Changed**
