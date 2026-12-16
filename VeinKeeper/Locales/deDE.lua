@@ -183,6 +183,8 @@ L["With Find Minerals on, hovering a vein's yellow dot on the minimap saves it (
 L["Spots in view with Find Minerals:"] = "Sichtbare Vorkommen mit Mineraliensuche:"
 L["Addons can't see tracking dots. Hollow ring: the game's yellow dot shows inside the ring when the vein is up."] = "Addons sehen keine Aufspürpunkte. Hohler Ring: Der gelbe Punkt des Spiels erscheint im Ring, wenn das Vorkommen da ist."
 L["Show only this ore:"] = "Nur dieses Erz anzeigen:"
+L["Mark linked spots"] = "Verbundene Punkte markieren"
+L["On zone maps: a light blue ring around each spot found to share one vein with a nearby spot, and a line between them (/vk links)."] = "Auf Zonenkarten: ein hellblauer Ring um jeden Punkt, der sich ein Vorkommen mit einem nahen Punkt teilt, und eine Linie zwischen ihnen (/vk links)."
 L["Buttons"] = "Schaltflächen"
 L["Minimap button"] = "Minikartenschaltfläche"
 L["World map button"] = "Weltkartenschaltfläche"

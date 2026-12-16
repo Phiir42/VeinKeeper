@@ -253,6 +253,8 @@ local function CreatePanel()
 	Choice(RIGHT, -274, L["Show only this ore:"], 120,
 		function() local only = ns.db.settings.only return only and ns:OreLabel(only) or L["All ores"] end,
 		function(self) ns:ShowFilterMenu(self) end)
+	Check(RIGHT, -308, L["Mark linked spots"], "mapLinks",
+		L["On zone maps: a light blue ring around each spot found to share one vein with a nearby spot, and a line between them (/vk links)."], nil, "worldPins")
 
 	-- bottom: buttons
 	Header(LEFT, -404, L["Buttons"])

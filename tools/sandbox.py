@@ -82,7 +82,9 @@ MapCanvasPinMixin = {}
 WorldMapFrame = {
   shown = true,
   IsShown = function(s) return s.shown end,
-  AddDataProvider = function(s, p) p.owningMap = s.map; s.provider = p end,
+  -- providers in the order added (the .toc's: Route.lua, then Links.lua)
+  AddDataProvider = function(s, p) p.owningMap = s.map; s.providers = s.providers or {}
+    table.insert(s.providers, p) end,
   EnumeratePinsByTemplate = function() return function() end end,
 }
 WorldMapFrame.map = {

@@ -183,6 +183,8 @@ L["With Find Minerals on, hovering a vein's yellow dot on the minimap saves it (
 L["Spots in view with Find Minerals:"] = "광물 찾기 중 보이는 지점:"
 L["Addons can't see tracking dots. Hollow ring: the game's yellow dot shows inside the ring when the vein is up."] = "애드온은 추적 점을 볼 수 없습니다. 빈 고리: 광맥이 있으면 게임의 노란 점이 고리 안에 보입니다."
 L["Show only this ore:"] = "이 광석만 표시:"
+L["Mark linked spots"] = "연결된 지점 표시"
+L["On zone maps: a light blue ring around each spot found to share one vein with a nearby spot, and a line between them (/vk links)."] = "지역 지도: 가까운 지점과 광맥 하나를 공유하는 지점마다 하늘색 고리를 두르고, 그 사이를 선으로 잇습니다 (/vk links)."
 L["Buttons"] = "버튼"
 L["Minimap button"] = "미니맵 버튼"
 L["World map button"] = "세계 지도 버튼"

@@ -183,6 +183,8 @@ L["With Find Minerals on, hovering a vein's yellow dot on the minimap saves it (
 L["Spots in view with Find Minerals:"] = "開啟尋找礦物時視野內的礦點："
 L["Addons can't see tracking dots. Hollow ring: the game's yellow dot shows inside the ring when the vein is up."] = "插件無法偵測追蹤黃點。空心圓環：礦脈重生時，遊戲的黃點會顯示在圓環內。"
 L["Show only this ore:"] = "僅顯示此礦石："
+L["Mark linked spots"] = "標記關聯地點"
+L["On zone maps: a light blue ring around each spot found to share one vein with a nearby spot, and a line between them (/vk links)."] = "在區域地圖上：在每個與相鄰地點共用同一礦脈的地點周圍畫淺藍色圓環，並在它們之間連線（/vk links）。"
 L["Buttons"] = "按鈕"
 L["Minimap button"] = "小地圖按鈕"
 L["World map button"] = "世界地圖按鈕"

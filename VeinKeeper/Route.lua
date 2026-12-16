@@ -263,33 +263,15 @@ end)
 -- brighter.
 ---------------------------------------------------------------------------
 local provider = CreateFromMixins(MapCanvasDataProviderMixin)
-local layer
 local lines, nLines = {}, 0
 local THICK, THICK_NEXT = 2, 3.5 -- px at any zoom
 
 local function Thickness()
-	local map = provider:GetMap()
-	local scale = map and map.GetCanvasScale and map:GetCanvasScale() or 1
-	if not scale or scale <= 0 then scale = 1 end
+	local scale = ns:MapCanvasScale(provider:GetMap())
 	for i = 1, nLines do
 		local l = lines[i]
 		l:SetThickness((l.next and THICK_NEXT or THICK) / scale)
 	end
-end
-
-local function Layer(map)
-	local canvas = map:GetCanvas()
-	if not layer then
-		layer = CreateFrame("Frame", nil, canvas)
-		layer:SetAllPoints(canvas)
-	end
-	-- just under VeinKeeper's pins (and other area POIs), over the map itself
-	local levels = map.GetPinFrameLevelsManager and map:GetPinFrameLevelsManager()
-	if levels and levels.GetValidFrameLevel then
-		local ok, level = pcall(levels.GetValidFrameLevel, levels, "PIN_FRAME_LEVEL_AREA_POI")
-		if ok and type(level) == "number" and level > 1 then layer:SetFrameLevel(level - 1) end
-	end
-	return layer
 end
 
 function provider:RemoveAllData()
@@ -311,7 +293,7 @@ function provider:RefreshAllData()
 	if not mapID or mapID == 947 or (info and info.mapType and info.mapType <= WORLD) then return end
 	local b = ns:Basis(mapID)
 	if not b or b.inst ~= route.inst then return end
-	local layerFrame = Layer(map)
+	local layerFrame = ns:MapLineLayer(map)
 	local w, h = map:GetCanvas():GetSize()
 	if not (w and w > 0 and h and h > 0) then return end
 	local stops, n = route.stops, #route.stops

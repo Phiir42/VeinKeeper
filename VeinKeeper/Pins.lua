@@ -213,3 +213,31 @@ function ns:PinClick(pin, button)
 		self:SetWaypoint(spot)
 	end
 end
+
+---------------------------------------------------------------------------
+-- Lines under the pins (Route.lua, Links.lua): one frame over the map's
+-- canvas, just under VeinKeeper's pins (and other area POIs).
+---------------------------------------------------------------------------
+local lineLayer
+
+function ns:MapLineLayer(map)
+	local canvas = map:GetCanvas()
+	if not lineLayer then
+		lineLayer = CreateFrame("Frame", nil, canvas)
+		lineLayer:SetAllPoints(canvas)
+	end
+	local levels = map.GetPinFrameLevelsManager and map:GetPinFrameLevelsManager()
+	if levels and levels.GetValidFrameLevel then
+		local ok, level = pcall(levels.GetValidFrameLevel, levels, "PIN_FRAME_LEVEL_AREA_POI")
+		if ok and type(level) == "number" and level > 1 then lineLayer:SetFrameLevel(level - 1) end
+	end
+	return lineLayer
+end
+
+-- the canvas zoom, to keep lines the same width on screen at any zoom
+function ns:MapCanvasScale(map)
+	local scale = map and map.GetCanvasScale and map:GetCanvasScale() or 1
+	if not scale or scale <= 0 then scale = 1 end
+	return scale
+end
+

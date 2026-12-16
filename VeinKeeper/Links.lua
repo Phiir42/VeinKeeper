@@ -30,8 +30,8 @@
 -- Spots closer than LINK_MIN_YARDS aren't paired: they can be one vein saved
 -- twice, where a visit to both finds it at only one.
 --
--- Links are reported (/vk links, the pin tooltip) and used for timers: a
--- linked group shares one timer (LinkEvent in Spots.lua).
+-- Links are reported (/vk links, the pin tooltip, lines on zone maps) and
+-- used for timers: a linked group shares one timer (LinkEvent in Spots.lua).
 local _, ns = ...
 local L = ns.L
 
@@ -52,6 +52,8 @@ local seen = setmetatable({}, { __mode = "k" }) -- spot -> { time, up } last kno
 local pairedAt = {}                              -- pair key -> time() last counted
 local returnedAt = {}                            -- pair key -> time() a return was last counted
 local linkOf                                     -- id -> { linked spots }; nil = stale
+local linkPairs                                  -- { { spot, spot }, ... } linked pairs, built with linkOf
+local Redraw                                     -- the world map lines (end of file)
 
 local function Key(a, b)
 	if a.id < b.id then return a.id .. ":" .. b.id, true end
@@ -119,6 +121,7 @@ ns:On("VK_STATE", function(spot, up, t, last)
 		end
 	end
 	seen[spot] = { t, up }
+	if not linkOf then Redraw() end
 end)
 
 -- Spots can go (forgotten, merged): links to them go stale.
@@ -147,10 +150,12 @@ local function Links()
 		while parent[a] ~= a do a = parent[a] end
 		return a
 	end
+	linkPairs = {}
 	for key, c in pairs(ns.db.links) do
 		local a, b = key:match("^(%d+):(%d+)$")
 		a, b = tonumber(a), tonumber(b)
 		if byId[a] and byId[b] and Linked(c) then
+			linkPairs[#linkPairs + 1] = { byId[a], byId[b] }
 			parent[a], parent[b] = parent[a] or a, parent[b] or b
 			local ra, rb = Root(a), Root(b)
 			if ra ~= rb then parent[rb] = ra end
@@ -216,3 +221,118 @@ function ns:PrintLinks()
 			L["%d spots within %d yd (%d checks)"]:format(#list, floor(span + 0.5), n)))
 	end
 end
+
+---------------------------------------------------------------------------
+-- World map, zone maps only: a ring around each linked spot, a bit wider than
+-- its pin, and a line between each linked pair, all under the pins. Linked
+-- spots are 30 - 80 yd apart, often only a pin or two apart on a zone map,
+-- so the rings show the group where the pins hide the lines. Continent and
+-- World maps are too small to tell them apart.
+---------------------------------------------------------------------------
+local provider = CreateFromMixins(MapCanvasDataProviderMixin)
+local lines, nLines = {}, 0
+local rings, nRings = {}, 0
+local THICK = 2          -- line width, px at any zoom
+local RING_PAD = 6       -- px the ring is wider than the pin at its largest
+local R, G, B = 0.4, 0.8, 1
+
+local function Thickness()
+	local scale = ns:MapCanvasScale(provider:GetMap())
+	for i = 1, nLines do lines[i]:SetThickness(THICK / scale) end
+	-- pins grow to 1.3 x their size as you zoom in (WorldMap.lua)
+	local size = (ns.db.settings.worldSize * 1.3 + RING_PAD) / scale
+	for i = 1, nRings do rings[i]:SetSize(size, size) end
+end
+
+function provider:RemoveAllData()
+	for i = 1, nLines do lines[i]:Hide() end
+	for i = 1, nRings do rings[i]:Hide() end
+	nLines, nRings = 0, 0
+end
+
+local MapType = Enum and Enum.UIMapType or {}
+local CONTINENT = MapType.Continent or 2
+
+local function Inside(x, y) return x >= 0 and x <= 1 and y >= 0 and y <= 1 end
+
+function provider:RefreshAllData()
+	self:RemoveAllData()
+	local s = ns.db and ns.db.settings
+	if not (s and s.worldPins and s.mapZone and s.mapLinks) then return end
+	local map = self:GetMap()
+	local mapID = map:GetMapID()
+	local info = mapID and C_Map.GetMapInfo(mapID)
+	if not mapID or mapID == 947 or (info and info.mapType and info.mapType <= CONTINENT) then return end
+	local b = ns:Basis(mapID)
+	if not b then return end
+	Links()
+	local layer, w, h
+	local ringed = {}
+	local function Ring(spot, x, y)
+		if ringed[spot] or not Inside(x, y) then return end
+		ringed[spot] = true
+		nRings = nRings + 1
+		local t = rings[nRings]
+		if not t then
+			t = layer:CreateTexture(nil, "ARTWORK")
+			t:SetTexture(ns.RING)
+			t:SetVertexColor(R, G, B, 0.9)
+			rings[nRings] = t
+		end
+		t:ClearAllPoints()
+		t:SetPoint("CENTER", layer, "TOPLEFT", x * w, -y * h)
+		t:Show()
+	end
+	for _, pair in ipairs(linkPairs) do
+		local p, q = pair[1], pair[2]
+		if p.wx and q.wx and p.inst == b.inst and q.inst == b.inst and ns:IsShown(p) and ns:IsShown(q) then
+			local x1, y1 = ns:WorldToMap(b, p.wx, p.wy)
+			local x2, y2 = ns:WorldToMap(b, q.wx, q.wy)
+			if Inside(x1, y1) or Inside(x2, y2) then
+				if not layer then
+					layer = ns:MapLineLayer(map)
+					w, h = map:GetCanvas():GetSize()
+					if not (w and w > 0 and h and h > 0) then return end
+				end
+				nLines = nLines + 1
+				local l = lines[nLines]
+				if not l then
+					l = layer:CreateLine(nil, "ARTWORK")
+					l:SetColorTexture(R, G, B, 0.8)
+					lines[nLines] = l
+				end
+				l:SetStartPoint("TOPLEFT", layer, x1 * w, -y1 * h)
+				l:SetEndPoint("TOPLEFT", layer, x2 * w, -y2 * h)
+				l:Show()
+				Ring(p, x1, y1)
+				Ring(q, x2, y2)
+			end
+		end
+	end
+	Thickness()
+end
+
+function provider:OnMapChanged() self:RefreshAllData() end
+function provider:OnCanvasScaleChanged() Thickness() end
+
+-- the map redraws its providers when it opens, so only an open map needs it
+Redraw = function()
+	if provider:GetMap() and WorldMapFrame:IsShown() then provider:RefreshAllData() end
+end
+
+local function Attach()
+	if provider:GetMap() or not (WorldMapFrame and WorldMapFrame.AddDataProvider) then return end
+	WorldMapFrame:AddDataProvider(provider)
+end
+
+ns:On("PLAYER_LOGIN", Attach)
+ns:On("ADDON_LOADED", function(name)
+	if name == "Blizzard_WorldMap" then Attach() end
+end)
+
+-- after the VK_DATA handler above that marks links stale
+ns:On("VK_DATA", function() Redraw() end)
+-- the icon size changed: rings follow it
+ns:On("VK_STYLE", function()
+	if provider:GetMap() and WorldMapFrame:IsShown() then Thickness() end
+end)

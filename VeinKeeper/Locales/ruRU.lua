@@ -183,6 +183,8 @@ L["With Find Minerals on, hovering a vein's yellow dot on the minimap saves it (
 L["Spots in view with Find Minerals:"] = "Видимые точки при «Поиске минералов»:"
 L["Addons can't see tracking dots. Hollow ring: the game's yellow dot shows inside the ring when the vein is up."] = "Аддоны не видят точки отслеживания. Пустое кольцо: жёлтая точка игры видна внутри кольца, когда жила доступна."
 L["Show only this ore:"] = "Показывать только эту руду:"
+L["Mark linked spots"] = "Отмечать связанные точки"
+L["On zone maps: a light blue ring around each spot found to share one vein with a nearby spot, and a line between them (/vk links)."] = "На картах зон: голубое кольцо вокруг каждой точки с общей жилой с соседней точкой и линия между ними (/vk links)."
 L["Buttons"] = "Кнопки"
 L["Minimap button"] = "Кнопка у миникарты"
 L["World map button"] = "Кнопка на карте мира"

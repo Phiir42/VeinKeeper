@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- Linked spots on the world map: on zone maps, each spot found to share one vein with a nearby spot gets a light blue ring around its pin, and a line joins each linked pair. Linked spots are often only a pin or two apart, so the rings show the group even where the pins cover the line. Turn them off with "Mark linked spots" in the settings window. Lines only appear once links have been learned (`/vk links`), and not on continent or World maps, where linked spots sit too close together to tell apart.
+
 ## 1.2.23
 
 **New**

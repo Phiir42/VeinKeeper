@@ -219,7 +219,35 @@ def main():
     lua.execute("StaticPopupDialogs.VEINKEEPER_POOL_RESET.OnAccept()")
     check(lua.eval("next(ns.db.links)") is None, "/vk pool reset clears the links")
 
+    map_lines(check)
     check.finish()
+
+
+def map_lines(check):
+    """Zone maps draw a ring per linked spot and a line per linked pair, under the
+    setting and the ore filter."""
+    spot = '{ map = 1, x = %s, y = 0.5, wx = %d, wy = 500, inst = 0, ores = { ["%s"] = 1 }, lastOre = "%s", first = 1, last = 1, visits = 1, taps = 1 }'
+    lua = sandbox.load(FILES, before="""clock = 1000000
+      VeinKeeperDB = { respawnSeeded = true, seenNote = true, spots = { %s, %s, %s, %s },
+        links = { ["1:2"] = %s, ["2:3"] = %s, ["3:4"] = { 5, 5, 5, 5, 0, 0 } } }""" % (
+        spot % ("0.1", 100, C, C), spot % ("0.15", 150, C, C), spot % ("0.2", 200, C, C),
+        spot % ("0.25", 250, C, C), LINKED, LINKED))
+    lua.execute("""
+      provider = WorldMapFrame.providers[#WorldMapFrame.providers]
+      function shown() local n = 0 for _, o in ipairs(made or {}) do if o.shown then n = n + 1 end end return n end
+    """)
+    lua.execute("provider:RefreshAllData()")
+    check(lua.eval("shown()") == 5, "zone map: 2 lines for the linked pairs and 3 rings for their spots, none for "
+          "the unlinked spot (%d)" % lua.eval("shown()"))
+    lua.execute("ns:Restyle()")  # the icon size changed: rings resize without error
+    lua.execute("ns.db.settings.mapLinks = false ns:Changed()")
+    check(lua.eval("shown()") == 0, "the setting off hides them")
+    lua.execute("ns.db.settings.mapLinks = true ns.db.settings.only = 'Tin Vein' ns:Changed()")
+    check(lua.eval("shown()") == 0, "spots hidden by the ore filter get no line")
+    lua.execute("ns.db.settings.only = false ns:Changed()")
+    check(lua.eval("shown()") == 5, "VK_DATA redraws an open map")
+    lua.execute("C_Map.GetMapInfo = function() return { name = 'Kalimdor', mapType = 2 } end provider:RefreshAllData()")
+    check(lua.eval("shown()") == 0, "none on continent maps")
 
 
 LINKED = "{ 0, 40, 40, 20, 20, 20 }"  # counts that pass Links.lua's bar
