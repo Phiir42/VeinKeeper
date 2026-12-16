@@ -1,6 +1,8 @@
 -- Spots: the saved veins, which ones are shown, respawn timing and recording.
 --
 -- A spot (VeinKeeperDB.spots[i]):
+--   id             a number no other spot has had (VeinKeeperDB.nextId), so
+--                  data about a spot can outlive its index (see Links.lua)
 --   map, x, y      zone map ID and 0-1 position (used for waypoints)
 --   wx, wy, inst   world position in yards and continent (nil when unavailable)
 --   ores           node name -> times mined there (0 = only seen on the minimap)
@@ -513,6 +515,16 @@ end
 
 -- Shown spots within r yards of a world position, for other files (a full
 -- scan when r is beyond the index's reach).
+-- Every spot (shown or not) with a world position on continent `inst`
+-- within r <= CELL yards of wx, wy.
+function ns:SpotsAround(wx, wy, inst, r)
+	local out = {}
+	for _, s in ipairs(Near(wx, wy, inst)) do
+		if s.inst == inst and (s.wx - wx) ^ 2 + (s.wy - wy) ^ 2 <= r * r then out[#out + 1] = s end
+	end
+	return out
+end
+
 function ns:SpotsNear(wx, wy, inst, r)
 	local out = {}
 	local function Try(s)
@@ -624,10 +636,17 @@ local function Gate(a, b)
 	return min(SEEN_REACH, max(GATE_MIN, GATE_K * sqrt(a * a + b * b)))
 end
 
+local function NextId()
+	local db = ns.db
+	local id = db.nextId or 1
+	db.nextId = id + 1
+	return id
+end
+
 local function NewSpot(mapID, x, y, wx, wy, inst, name, mined, now)
 	local db = ns.db
 	db.spots[#db.spots + 1] = {
-		map = mapID, x = x, y = y, wx = wx, wy = wy, inst = inst,
+		id = NextId(), map = mapID, x = x, y = y, wx = wx, wy = wy, inst = inst,
 		ores = { [name] = mined and 1 or 0 }, lastOre = name, first = now,
 		last = mined and now or nil, seenAt = not mined and now or nil,
 		visits = mined and 1 or 0, taps = mined and 1 or 0,
@@ -801,6 +820,7 @@ function ns:RecordSeen(name, wx, wy, inst, mapID, x, y, slop, err)
 		return
 	end
 	local wasUp = SeenUp(spot)
+	self:Fire("VK_STATE", spot, true, now, spot.last) -- for Links.lua
 	-- the first sighting since it was mined: it was back by now
 	if spot.last and not wasUp then Sample(spot, name, now) end
 	spot.emptyAt = nil -- up now: an earlier "empty" brackets nothing later
@@ -850,6 +870,7 @@ function ns:RecordSeenAt(wx, wy, inst, err)
 	-- right after mining, the dot can linger a moment: that isn't "up"
 	if spot.last and now - spot.last < MULTITAP_SEC then return "the spot was just mined" end
 	local wasUp = SeenUp(spot)
+	self:Fire("VK_STATE", spot, true, now, spot.last) -- for Links.lua
 	-- the first sighting since it was mined: it was back by now. Which ore is
 	-- up isn't known, so only a sample when they share one timer. The spot's
 	-- own timer is skipped too: ores not in one group at one spot may be two
@@ -950,6 +971,13 @@ end
 -- Spots saved before the two averages existed: their position counts as
 -- the gather average (mined) or one rough hover (never mined).
 local function Migrate()
+	-- ids: after the highest one in use, for spots saved before ids
+	local top = 0
+	for _, s in ipairs(ns.db.spots) do top = max(top, s.id or 0) end
+	ns.db.nextId = max(ns.db.nextId or 1, top + 1)
+	for _, s in ipairs(ns.db.spots) do
+		if not s.id then s.id = NextId() end
+	end
 	for _, s in ipairs(ns.db.spots) do
 		if not (s.gN or s.hErr) then
 			if s.last then

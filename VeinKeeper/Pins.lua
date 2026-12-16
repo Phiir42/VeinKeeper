@@ -139,6 +139,10 @@ function ns:ShowTooltip(owner, spot, nearby, noClick)
 	if spot.minGap then
 		tt:AddDoubleLine(L["Fastest here"], "<= " .. self:FormatTime(spot.minGap), 1, 1, 1, GREY, GREY, GREY)
 	end
+	local linked = self:LinkedSpots(spot)
+	if linked then
+		tt:AddDoubleLine(L["Linked with"], L["%d other spot(s)"]:format(#linked - 1), 1, 1, 1, GREY, GREY, GREY)
+	end
 	if spot.visits > 0 then
 		tt:AddDoubleLine(L["Visits / taps"], spot.visits .. " / " .. spot.taps, 1, 1, 1, GREY, GREY, GREY)
 	end

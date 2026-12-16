@@ -144,6 +144,7 @@ ns:On("ADDON_LOADED", function(name)
 	db.visits = db.visits or {} -- node name -> what visits to saved spots found (see Pool.lua)
 	db.yield = db.yield or {} -- node name -> loot counts (see Yield.lua)
 	db.respawn = db.respawn or {} -- ore -> recent respawn upper bounds in seconds (see Spots.lua)
+	db.links = db.links or {} -- spot id pair -> up / empty counts (see Links.lua)
 	db.settings = db.settings or {}
 	for k in pairs(db.settings) do
 		if ns.DEFAULTS[k] == nil then db.settings[k] = nil end -- drop retired settings

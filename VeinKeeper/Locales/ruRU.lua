@@ -49,6 +49,8 @@ L["Chance it's up"] = "Шанс, что жила есть"
 L["~%d%% (%d visits)"] = "~%d%% (посещений: %d)"
 L["Yield"] = "Добыча"
 L["Fastest here"] = "Быстрее всего здесь"
+L["Linked with"] = "Связана с"
+L["%d other spot(s)"] = "других точек: %d"
 L["Visits / taps"] = "Посещения / удары"
 L["Distance"] = "Расстояние"
 L["%d yd"] = "%d м"
@@ -127,6 +129,11 @@ L["not back yet: %d of %d (%d%%)"] = "ещё не восстановилась: 
 L["Forget all VeinKeeper visit counts?"] = "Забыть всю статистику посещений VeinKeeper?"
 L["visit counts cleared."] = "статистика посещений очищена."
 
+-- Links.lua
+L["no linked spawn points found yet (%d pairs of nearby spots watched, %d checks). A pair usually needs about %d checks."] = "связанные точки появления пока не найдены (наблюдалось пар близких точек: %d, проверок: %d). Паре обычно нужно около %d проверок."
+L["linked spawn points, nearby spots never up at the same time (%d pairs watched, %d checks):"] = "связанные точки появления, близкие точки, которые не бывают заняты одновременно (пар: %d, проверок: %d):"
+L["%d spots within %d yd (%d checks)"] = "точек: %d в пределах %d м (проверок: %d)"
+
 -- Buttons.lua
 L["%d spots saved"] = "Сохранено точек: %d"
 L["Showing only %s"] = "Показана только: %s"
@@ -204,6 +211,7 @@ L["toggle a setting"] = "переключить настройку"
 L["respawn until learned, rim pin count"] = "возрождение до изучения, число меток на краю"
 L["learned respawn times per ore"] = "изученное время возрождения по рудам"
 L["what you find at saved spots: do veins come back where they were?"] = "что вы находите у сохранённых точек: появляются ли жилы там же, где были?"
+L["linked spawn points: nearby spots never up at the same time"] = "связанные точки появления: близкие точки, которые не бывают заняты одновременно"
 L["average loot a visit per vein type, and this session's"] = "средняя добыча за посещение по типам жил и за сеанс"
 L["spots in view with Find Minerals on"] = "видимые точки при включённом «Поиске минералов»"
 L["delete single-visit spots older than [30] days"] = "удалить точки с одним посещением старше [30] дн."

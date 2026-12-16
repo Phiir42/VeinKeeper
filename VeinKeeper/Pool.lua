@@ -29,7 +29,7 @@ local MIN_CHANCE_VISITS = 10 -- before this, no chance in tooltips
 local VERDICT_UP, VERDICT_EARLY = 20, 10 -- visits needed for /vk pool's verdict
 
 local visiting = {} -- spot -> "up" or "early", while you're at it
-local arrived = {}  -- spot -> time() you came within ARRIVE_YARDS
+local arrived = {}  -- spot -> { time() you came within ARRIVE_YARDS, its last mine then }
 local cooling = {}  -- spots whose visit ended: not visited again until you've left
 local lastX, lastY
 
@@ -44,9 +44,14 @@ end
 
 local function Finish(spot, hit)
 	local state = visiting[spot]
-	local t = arrived[spot]
+	local a = arrived[spot]
 	visiting[spot], arrived[spot], cooling[spot] = nil, nil, true
-	if not hit and t then ns:FoundEmpty(spot, t) end
+	if a then
+		-- a miss while its dot was seen during the visit: it was up after all
+		local up = hit or (spot.seenAt or 0) >= a[1]
+		if not up then ns:FoundEmpty(spot, a[1]) end
+		ns:Fire("VK_STATE", spot, up, a[1], a[2]) -- for Links.lua
+	end
 	local c = Counts(spot.lastOre)
 	if state == "up" then
 		c[2] = c[2] + 1
@@ -82,7 +87,7 @@ local function Tick()
 	for _, spot in ipairs(ns:SpotsNear(wx, wy, inst, ARRIVE_YARDS)) do
 		if not visiting[spot] and not cooling[spot] and ns:CanMine(spot) then
 			visiting[spot] = ns:Wait(spot) <= 0 and "up" or "early"
-			arrived[spot] = time()
+			arrived[spot] = { time(), spot.last }
 		end
 	end
 end
@@ -192,6 +197,7 @@ StaticPopupDialogs.VEINKEEPER_POOL_RESET = {
 	button1 = YES, button2 = NO,
 	OnAccept = function()
 		wipe(ns.db.visits)
+		wipe(ns.db.links) -- learned from visits too (Links.lua)
 		ns:Print(L["visit counts cleared."])
 	end,
 	timeout = 0, whileDead = true, hideOnEscape = true,

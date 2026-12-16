@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- Linked spawn points: VeinKeeper now watches nearby spots of the same ore and notes when they're up or empty at about the same time. Spots that share one vein are never up together; once a pair has been seen enough that "never" can't be chance, they count as linked. `/vk links` lists linked spots, and a linked spot's tooltip says how many others it's linked with. It learns only from play from this version on, and a pair needs about 100 passes on a farm loop, so expect nothing for a while. Timers don't use links yet. `/vk pool reset` clears links too.
+
 ## 1.2.21
 
 **Changed**

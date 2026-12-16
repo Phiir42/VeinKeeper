@@ -48,6 +48,9 @@ jobs:
       - name: Visits
         run: python tools/test_pool.py
 
+      - name: Linked spawn points
+        run: python tools/test_links.py
+
       - name: Yield
         run: python tools/test_yield.py
 
