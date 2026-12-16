@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- Layer swaps no longer confuse VeinKeeper. After you change layer (the game moving you, or a swap with the LayerSwap addon), the vein you just mined can be up again on the new layer. Mining it now adds to the same spot instead of saving a second spot on top of it, and neither mining it nor seeing its dot counts as a respawn, so learned respawn times no longer come out a few minutes short. Visits and linked spots don't learn from it either. VeinKeeper counts a layer change when the game reports one, when you join or leave a group, and when you log in; at worst that skips a respawn sample.
+- Spots already saved twice on top of each other this way (within 6 yd) are merged when you log in or reload, as before.
+
+**New**
+- Ctrl + right-click a pin to clear the respawn times learned at that spot: its own samples, "Fastest here", and its samples in its ore's estimate. Its timer goes back to the ore's. Use it on a spot whose timer came out too short from a layer swap before this version (a few minutes, as "this spot"): saved samples have no date, so VeinKeeper can't tell which ones came from a swap. The tooltip shows the hint on spots that have learned times.
+
 ## 1.2.24
 
 **New**

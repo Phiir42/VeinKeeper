@@ -180,6 +180,39 @@ function ns:ResolveNodeName(text)
 end
 
 ---------------------------------------------------------------------------
+-- Layer swaps. Each layer has its own copy of every vein, so after a swap
+-- (the game moving you, or a swap you asked for, as with the LayerSwap
+-- addon) the vein you just mined can be up again where you stand. That says
+-- nothing about how fast it respawns, and mining it isn't a neighbouring
+-- vein. VeinKeeperDB.swapAt is when you last may have changed layer: the
+-- game's SHARD_TRANSFER, joining or leaving a group (a layer move follows
+-- within SWAP_SETTLE seconds, if at all: the whole window counts), and
+-- logging in. Over-counting only drops a respawn sample; missing one learns
+-- a far too short respawn.
+---------------------------------------------------------------------------
+local SWAP_SETTLE = 90
+
+local function SwappedSince(t)
+	local s = ns.db.swapAt
+	return t ~= nil and s ~= nil and s >= t -- time() is whole seconds: the same one may be after
+end
+
+-- Did you (maybe) change layer after time t?
+function ns:SwappedSince(t) return SwappedSince(t) end
+
+-- You may have changed layer at time `t` (default now).
+function ns:LayerSwapped(t)
+	self.db.swapAt = max(self.db.swapAt or 0, t or time())
+end
+
+ns:On("SHARD_TRANSFER", function() ns:LayerSwapped() end)
+ns:On("GROUP_JOINED", function() ns:LayerSwapped(time() + SWAP_SETTLE) end)
+ns:On("GROUP_LEFT", function() ns:LayerSwapped(time() + SWAP_SETTLE) end)
+ns:On("PLAYER_ENTERING_WORLD", function(isLogin)
+	if isLogin then ns:LayerSwapped() end
+end)
+
+---------------------------------------------------------------------------
 -- Respawn timing
 ---------------------------------------------------------------------------
 -- Linked spots (Links.lua) share one vein, so the timer belongs to the
@@ -340,8 +373,10 @@ end
 -- A linked spot mined after this one restarted the group's timer, so the
 -- sample runs from that mine instead. Only when this spot was found empty
 -- after it, though: otherwise its vein may have been up all along, and the
--- sample would come out short. Returns the sample and whether it was
--- bracketed, or nil.
+-- sample would come out short.
+--
+-- No sample across a layer swap: the vein up now is another layer's copy,
+-- not the one mined. Returns the sample and whether it was bracketed, or nil.
 local function Sample(spot, ore, now)
 	local empty = spot.emptyAt
 	spot.emptyAt = nil
@@ -353,6 +388,7 @@ local function Sample(spot, ore, now)
 		end
 		if from and spot.last and from <= spot.last then from = nil end
 	end
+	if SwappedSince(from or spot.last) then return end
 	local lo
 	if from then
 		if not (empty and empty > from + MULTITAP_SEC and empty < now) then return end
@@ -370,6 +406,45 @@ local function Sample(spot, ore, now)
 	Learn(ore, sec)
 	AddSpotSample(spot, sec)
 	return sec, lo ~= nil
+end
+
+-- Clear a spot's own respawn timing (its samples, fastest return and any
+-- "found empty"), and take its samples out of its ores' too: for a spot
+-- whose timer learned from something wrong, such as the vein's copy on
+-- another layer before 1.2.25. Samples carry no date, so which ones are
+-- wrong can't be told afterwards: you choose the spot. Its timer goes back to
+-- its ore's. Returns whether it had any.
+function ns:ResetSpotRespawn(spot)
+	local any = spot.rs ~= nil or spot.minGap ~= nil
+	-- the lists its samples went to: its ores' and their groups'
+	local lists, seen = {}, {}
+	for ore in pairs(spot.ores) do
+		for _, name in ipairs(self:RespawnGroup(ore)) do
+			if not seen[name] and self.db.respawn[name] then
+				seen[name] = true
+				lists[#lists + 1] = self.db.respawn[name]
+			end
+		end
+	end
+	-- one sample of the same length per sample (the newest: it's likelier this spot's)
+	for _, v in ipairs(spot.rs or {}) do
+		local done = false
+		for _, list in ipairs(lists) do
+			for i = #list, 1, -1 do
+				if list[i] == v then
+					table.remove(list, i)
+					done = true
+					break
+				end
+			end
+			if done then break end
+		end
+	end
+	spot.rs, spot.minGap, spot.emptyAt = nil, nil, nil
+	spotEst[spot] = nil
+	wipe(respawnCache)
+	if any then self:Restyle() end
+	return any
 end
 
 -- Seconds a vein of this ore takes to respawn, and how many samples back it
@@ -741,12 +816,14 @@ function ns:Record(name, guid)
 	local spot = guid and FindNode(guid)
 	if not spot then
 		-- a spot whose node, mined moments ago, had another GUID is a
-		-- different vein: that one can't have respawned yet
+		-- different vein: that one can't have respawned yet. Unless you
+		-- changed layer since: then it's that vein's copy on this layer.
 		-- a spot only seen on the minimap is this vein if within both errors
 		local function Skip(s, d)
 			if not s.last then return d > Gate(STAND_YARDS, SpotErr(s)) end
 			if d >= MERGE_YARDS then return true end
 			return guid and nodeAt[s] and nodeAt[s] ~= guid and now - s.last < OTHER_NODE_SEC
+				and not SwappedSince(s.last)
 		end
 		spot = Closest(wx, wy, inst, mapID, x, y, name, SEEN_REACH, nil, Skip)
 	end
@@ -761,6 +838,7 @@ function ns:Record(name, guid)
 
 	local firstMine = not spot.last
 	local gap = now - (spot.last or 0)
+	local swapped = SwappedSince(spot.last)
 	local newVisit
 	if guid and nodeAt[spot] then
 		newVisit = nodeAt[spot] ~= guid
@@ -771,7 +849,9 @@ function ns:Record(name, guid)
 	if newVisit then
 		spot.visits = spot.visits + 1
 		spot.ores[name] = (spot.ores[name] or 0) + 1
-		if spot.last then spot.minGap = spot.minGap and min(spot.minGap, gap) or gap end
+		-- mined before a layer swap: this is the new layer's copy, which says
+		-- nothing about how fast it came back (Sample skips it too)
+		if spot.last and not swapped then spot.minGap = spot.minGap and min(spot.minGap, gap) or gap end
 		-- back by now, unless it was already seen up since (that counted)
 		if not SeenUp(spot) then Sample(spot, name, now) end
 		spot.emptyAt = nil -- a new timer starts
@@ -991,7 +1071,9 @@ local function MergeSeenDuplicates()
 end
 
 -- At load: mined spots of the same ore this close are one vein saved twice
--- (a respawn taken for a neighbour): merge their history and averages.
+-- (a respawn taken for a neighbour, or before 1.2.25 the vein's copy on
+-- another layer, mined right after a layer swap): merge their history and
+-- averages.
 local DUPLICATE_YARDS = 6
 local function MergeMinedDuplicates()
 	local gone = {}

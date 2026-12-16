@@ -64,8 +64,10 @@ L["seen"] = "vista"
 L["Needs Mining %d (you have %d)"] = "Richiede Estrazione %d (hai %d)"
 L["Also here:"] = "Anche qui:"
 L["Click: waypoint   Shift + right-click: forget"] = "Clic: punto di navigazione   Maiusc + clic destro: dimentica"
+L["Ctrl + right-click: clear this spot's respawn times"] = "Ctrl + clic destro: cancella i tempi di ricomparsa di questa posizione"
 L["%s at %.1f, %.1f (install TomTom for an arrow)."] = "%s a %.1f, %.1f (installa TomTom per una freccia)."
 L["forgot that %s spot."] = "posizione di %s dimenticata."
+L["cleared the respawn times learned at that %s spot."] = "tempi di ricomparsa della posizione di %s cancellati."
 
 -- Share.lua
 L["that isn't a VeinKeeper export"] = "non è un'esportazione di VeinKeeper"

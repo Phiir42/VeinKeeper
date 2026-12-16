@@ -64,8 +64,10 @@ L["seen"] = "僅看到"
 L["Needs Mining %d (you have %d)"] = "需要採礦%d（你的技能為%d）"
 L["Also here:"] = "此處還有："
 L["Click: waypoint   Shift + right-click: forget"] = "點擊：路徑點   Shift+右鍵：忘記"
+L["Ctrl + right-click: clear this spot's respawn times"] = "Ctrl+右鍵：清除該礦點的重生時間"
 L["%s at %.1f, %.1f (install TomTom for an arrow)."] = "%s 位於 %.1f, %.1f（安裝 TomTom 可顯示箭頭）。"
 L["forgot that %s spot."] = "已忘記該%s礦點。"
+L["cleared the respawn times learned at that %s spot."] = "已清除該%s礦點學到的重生時間。"
 
 -- Share.lua
 L["that isn't a VeinKeeper export"] = "這不是 VeinKeeper 的匯出內容"

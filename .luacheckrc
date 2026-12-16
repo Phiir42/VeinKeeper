@@ -40,7 +40,7 @@ read_globals = {
 	"IsInInstance", "issecrettable", "GetItemIcon", "GetItemInfo", "GetLootSlotInfo",
 	"GetLocale", "GetLootSlotLink", "GetLootSourceInfo", "GetMinimapShape", "GetNumLootItems", "GetNumSkillLines",
 	"GetPlayerFacing", "GetSkillLineInfo",
-	"GetSpellInfo", "GetSpellTexture", "GetTime", "GetTrackingTexture", "IsIndoors", "IsShiftKeyDown",
+	"GetSpellInfo", "GetSpellTexture", "GetTime", "GetTrackingTexture", "IsControlKeyDown", "IsIndoors", "IsShiftKeyDown",
 	"issecretvalue", "StaticPopup_Show", "time", "tinsert", "ToggleDropDownMenu", "UIDropDownMenu_AddButton",
 	"UIDropDownMenu_CreateInfo", "UIDropDownMenu_Initialize", "UnitAffectingCombat", "UnitGUID",
 	"UnitIsDeadOrGhost", "UnitOnTaxi", "wipe",

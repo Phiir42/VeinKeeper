@@ -179,6 +179,9 @@ function ns:ShowTooltip(owner, spot, nearby, noClick)
 	if not noClick then
 		tt:AddLine(" ")
 		tt:AddLine(L["Click: waypoint   Shift + right-click: forget"], 0.6, 0.6, 0.6)
+		if spot.rs or spot.minGap then
+			tt:AddLine(L["Ctrl + right-click: clear this spot's respawn times"], 0.6, 0.6, 0.6)
+		end
 	end
 	tt:Show()
 end
@@ -209,6 +212,11 @@ function ns:PinClick(pin, button)
 		GameTooltip:Hide()
 		self:Forget(spot)
 		self:Print(L["forgot that %s spot."], self:NodeLabel(self:DisplayOre(spot)))
+	elseif button == "RightButton" and IsControlKeyDown() then
+		if self:ResetSpotRespawn(spot) then
+			GameTooltip:Hide()
+			self:Print(L["cleared the respawn times learned at that %s spot."], self:NodeLabel(self:DisplayOre(spot)))
+		end
 	elseif button == "LeftButton" then
 		self:SetWaypoint(spot)
 	end

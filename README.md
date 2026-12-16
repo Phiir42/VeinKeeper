@@ -21,7 +21,7 @@ A lightweight World of Warcraft: Forever addon that remembers every ore vein you
 **Pins**
 - The game's own ore icon for each node, cut round. Season of Discovery quest nodes use VeinKeeper's drawn icons; `/vk icons` uses the drawn set everywhere.
 - The ring shows freshness: red when just mined, yellow when soon, green when likely back, blue when seen but never mined.
-- World map pins also appear on neighbouring zones and continent maps. Hover for ores seen, time since mined, fastest respawn seen, visits and distance. Click for a waypoint (TomTom if installed); shift + right-click forgets the spot.
+- World map pins also appear on neighbouring zones and continent maps. Hover for ores seen, time since mined, fastest respawn seen, visits and distance. Click for a waypoint (TomTom if installed); shift + right-click forgets the spot; ctrl + right-click clears the respawn times it learned (for a spot whose timer went wrong).
 - On the minimap, the nearest far spots sit on the rim with their distance, limited to spots likely back within 500 yd by default.
 - With Find Minerals on, spots in view become hollow rings so the game's yellow dot shows inside when the vein is up.
 - Spots above your Mining skill are dimmed.

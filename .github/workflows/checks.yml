@@ -45,6 +45,9 @@ jobs:
       - name: Respawn learning
         run: python tools/test_respawn.py
 
+      - name: Layer swaps
+        run: python tools/test_layer.py
+
       - name: Visits
         run: python tools/test_pool.py
 

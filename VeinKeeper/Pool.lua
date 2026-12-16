@@ -46,6 +46,11 @@ local function Finish(spot, hit)
 	local state = visiting[spot]
 	local a = arrived[spot]
 	visiting[spot], arrived[spot], cooling[spot] = nil, nil, true
+	-- a layer swap during the visit, or before a visit too early by its timer
+	-- since its last mine: the vein here, or none, is another layer's, so the
+	-- timer said nothing about it. (Once a timer has run out the vein is
+	-- likely back on every layer: those still count.)
+	if a and (ns:SwappedSince(a[1]) or (state == "early" and ns:SwappedSince(a[2]))) then return end
 	if a then
 		-- a miss while its dot was seen during the visit: it was up after all
 		local up = hit or (spot.seenAt or 0) >= a[1]

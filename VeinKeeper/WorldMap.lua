@@ -35,7 +35,7 @@ end
 function VeinKeeperPinMixin:OnMouseLeave() GameTooltip:Hide() end
 function VeinKeeperPinMixin:OnClick(button)
 	-- pins swallow clicks, so keep the map's right-click zoom-out working
-	if button == "RightButton" and not IsShiftKeyDown() then
+	if button == "RightButton" and not IsShiftKeyDown() and not IsControlKeyDown() then
 		local map = self:GetMap()
 		if map and map.NavigateToParentMap then map:NavigateToParentMap() end
 		return

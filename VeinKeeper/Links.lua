@@ -35,7 +35,7 @@
 local _, ns = ...
 local L = ns.L
 
-local floor, abs, sqrt, max = math.floor, math.abs, math.sqrt, math.max
+local floor, abs, sqrt, min, max = math.floor, math.abs, math.sqrt, math.min, math.max
 
 local LINK_YARDS = 80        -- furthest apart two linked spots are looked for
 local LINK_MIN_YARDS = 30    -- closer: maybe one vein saved twice
@@ -96,8 +96,10 @@ ns:On("VK_STATE", function(spot, up, t, last)
 			and SameGroup(spot, o) then
 			local key, spotLo = Key(spot, o)
 			-- up / empty at about the same time
+			-- (not across a layer swap: each layer has its own veins)
 			local s = seen[o]
-			if s and abs(t - s[1]) <= LINK_WINDOW and t - (pairedAt[key] or -PAIR_GAP) >= PAIR_GAP then
+			if s and abs(t - s[1]) <= LINK_WINDOW and t - (pairedAt[key] or -PAIR_GAP) >= PAIR_GAP
+				and not ns:SwappedSince(min(t, s[1])) then
 				pairedAt[key] = t
 				local lo, hi = up, s[2]
 				if not spotLo then lo, hi = hi, lo end
@@ -110,7 +112,8 @@ ns:On("VK_STATE", function(spot, up, t, last)
 			local oLast = o.last and o.last < t and o.last or nil
 			if up and last and oLast then
 				local mined = max(last, oLast)
-				if t - mined > MULTITAP_SEC and (returnedAt[key] or 0) < mined then
+				if t - mined > MULTITAP_SEC and (returnedAt[key] or 0) < mined
+					and not ns:SwappedSince(min(last, oLast)) then
 					returnedAt[key] = t
 					local c = Counts(key)
 					local i = last >= oLast and 5 or 6

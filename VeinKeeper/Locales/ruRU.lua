@@ -64,8 +64,10 @@ L["seen"] = "замечена"
 L["Needs Mining %d (you have %d)"] = "Нужно Горное дело %d (у вас %d)"
 L["Also here:"] = "Также здесь:"
 L["Click: waypoint   Shift + right-click: forget"] = "Клик: путевая точка   Shift + ПКМ: забыть"
+L["Ctrl + right-click: clear this spot's respawn times"] = "Ctrl + ПКМ: стереть время возрождения этой точки"
 L["%s at %.1f, %.1f (install TomTom for an arrow)."] = "%s: %.1f, %.1f (установите TomTom для стрелки)."
 L["forgot that %s spot."] = "точка «%s» забыта."
+L["cleared the respawn times learned at that %s spot."] = "время возрождения точки «%s» стёрто."
 
 -- Share.lua
 L["that isn't a VeinKeeper export"] = "это не экспорт VeinKeeper"
