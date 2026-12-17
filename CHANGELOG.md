@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- Veins you only see on the minimap are saved again. Since WoW Forever's 12 November client the game hides minimap dot names from addons, so VeinKeeper could only save a vein once you mined it. Now, with Find Minerals on, hovering a dot that isn't on a saved spot saves it as an unknown vein: a blue ring with a "?" icon, counted as likely up, so `/vk next` and farm routes go to it. Mining it (or a vein within a few yards) gives it its ore, as does importing a spot on top of it. Hovering a never-mined spot's dot, unknown, imported or seen before, now also refines its position (since 1.2.16 hidden-name hovers never moved a spot).
+- An unknown vein is only saved when the dot is clearly a vein: one dot under the cursor, Find Minerals the only active tracking, not while you're in a group (a party member's dot could be the one hovered), and not on a spot of an ore you ignore. Mining an ignored ore at an unknown vein removes it. While the ore filter shows one ore, unknown veins are hidden; they aren't exported, and `/vk clear seen` removes them. Turn it off with "Saving veins hovered on the minimap" (`/vk seen`), which also stops hovers marking saved spots up.
+
 ## 1.2.25
 
 **Fixed**

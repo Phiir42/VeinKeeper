@@ -18,6 +18,9 @@ L["%dd"] = "%d일"
 L["pins on."] = "핀 켜짐."
 L["pins off."] = "핀 꺼짐."
 
+-- Data.lua
+L["Unknown vein"] = "알 수 없는 광맥"
+
 -- Spots.lua
 L["saved your first vein (%s). Type /vk for options."] = "첫 광맥을 저장했습니다 (%s). 옵션은 /vk를 입력하세요."
 L["no position here."] = "이곳의 위치를 알 수 없습니다."
@@ -38,6 +41,7 @@ L["back in %s"] = "%s 후 재생성"
 L["Last mined"] = "마지막 채광"
 L["%s ago"] = "%s 전"
 L["Seen on the minimap, not mined yet"] = "미니맵에서 발견, 아직 미채광"
+L["The game hides its name: mine it to learn the ore"] = "게임이 이름을 숨깁니다: 채광하면 광석을 알 수 있습니다"
 L["Imported, not mined or seen yet"] = "가져옴, 아직 채광하거나 발견하지 않음"
 L["Seen up"] = "발견"
 L["Likely back in"] = "재생성 예상"

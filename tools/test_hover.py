@@ -1,6 +1,7 @@
 """Tests hover recording (VeinKeeper/Minimap.lua): a hovered Find Minerals
-dot saves its vein, and when the game makes the tooltip's text secret
-VeinKeeper says so once instead of failing silently.
+dot saves its vein. When the game makes the tooltip's text secret, a dot on a
+saved spot marks it up and one elsewhere is saved as an unknown vein, which
+mining names.
 
     pip install lupa
     python tools/test_hover.py
@@ -90,12 +91,13 @@ def main():
           "the next identical tooltip is read again (not skipped as unchanged)")
 
     nameless(check)
+    unknown(check)
     probe(check)
     check.finish()
 
 
 def nameless(check):
-    """A dot whose name the game hid only confirms a saved spot."""
+    """A dot whose name the game hid confirms a saved spot in reach."""
     lua = sandbox.load(FILES, before=STUBS + "VeinKeeperDB = { settings = { minimapPins = false } }")
     G = lua.globals()
     lua.execute("ns:Fire('PLAYER_ENTERING_WORLD') SlashCmdList.VEINKEEPER('debug')")
@@ -125,8 +127,9 @@ def nameless(check):
     check(lua.eval("#ns.db.spots") == 1, "no spot added or moved: %s" % out)
 
     out = hover_at(900)
-    check(lua.eval("#ns.db.spots") == 1 and any("no saved spot in reach" in l for l in out),
-          "away from saved spots: nothing saved (%s)" % out)
+    check(lua.eval("#ns.db.spots") == 2 and any("saved an unknown vein" in l for l in out),
+          "away from saved spots: saved as an unknown vein (%s)" % out)
+    lua.execute("ns:Forget(ns.db.spots[2])")
 
     out = hover_at(500, lines=2)
     check(not out, "two lines (several dots, one maybe not a vein): ignored")
@@ -149,6 +152,116 @@ def nameless(check):
     check(any("marked a saved" in l and "sample" not in l for l in out)
           and len(list(lua.eval("ns.db.respawn['Copper Vein']").values())) == n,
           "mixed ores: marked up without a sample (%s)" % out)
+
+
+def unknown(check):
+    """A hidden-name dot away from saved spots is saved as an unknown vein,
+    which mining names."""
+    lua = sandbox.load(FILES, before=STUBS + "VeinKeeperDB = { settings = { minimapPins = false } }"
+                       + "\ngrouped = false  IsInGroup = function() return grouped end")
+    G = lua.globals()
+    lua.execute("ns:Fire('PLAYER_ENTERING_WORLD') SlashCmdList.VEINKEEPER('debug')")
+
+    def hover_at(x, y=500):
+        G.player.x, G.player.y = x / 1000, y / 1000
+        n = len(G.printed)
+        lua.execute("tipText = SECRET  tipShown = true")
+        for t in list(G.tickers.values()):
+            t.fn()
+        G.now = G.now + 2
+        for t in list(G.tickers.values()):
+            t.fn()
+        lua.execute("tipShown = false")
+        for t in list(G.tickers.values()):
+            t.fn()
+        return [l for l in (re.sub(r"\|c\w{8}|\|r", "", m) for m in list(G.printed.values())[n:]) if "name hidden" in l]
+
+    def mine(name, x, y=500):
+        G.player.x, G.player.y = x / 1000, y / 1000
+        lua.execute("ns:Record(%r)" % name)
+
+    n = lambda: lua.eval("#ns.db.spots")
+
+    out = hover_at(300)
+    check(n() == 1 and lua.eval("ns:IsUnknown(ns.db.spots[1]) and ns.db.spots[1].lastOre == nil"),
+          "a hidden-name dot away from saved spots: an unknown vein (%s)" % out)
+    check(lua.eval("ns.db.spots[1].seenAt") == G.clock and lua.eval("ns:Wait(ns.db.spots[1])") <= 0,
+          "seen now, so likely up")
+    check(lua.eval("ns:NodeLabel(ns:DisplayOre(ns.db.spots[1]))") == "Unknown vein", "labelled Unknown vein")
+    check(lua.eval("select(2, ns:SpotRespawn(ns.db.spots[1]))") == 0 and lua.eval("ns:UpChance(ns.db.spots[1])") is None,
+          "no timer or chance of its own")
+
+    G.clock = G.clock + 60
+    out = hover_at(304)
+    check(n() == 1 and lua.eval("ns.db.spots[1].seenAt") == G.clock,
+          "the same dot hovered again: the same spot, up (%s)" % out)
+
+    lua.execute("ns.db.settings.only = 2770")  # Copper Ore
+    check(not lua.eval("ns:IsShown(ns.db.spots[1])"), "hidden while one ore is picked")
+    lua.execute("ns.db.settings.only = nil  ns.db.ignore['Tin Vein'] = true")
+    check(lua.eval("ns:IsShown(ns.db.spots[1])"), "shown with an ignore list but no ore picked")
+    check(lua.eval("select(2, ns:Export(function() return true end))") == 0, "not exported: no ore to share")
+
+    # mining at it names it: no second spot
+    mine("Copper Vein", 302)
+    check(n() == 1 and lua.eval("ns.db.spots[1].lastOre") == "Copper Vein"
+          and lua.eval("ns.db.spots[1].ores['Copper Vein']") == 1 and lua.eval("ns.db.spots[1].visits") == 1,
+          "mining it names it, as one spot with one visit")
+
+    # an unknown vein a few yards off a new mine folds into it
+    hover_at(600)
+    check(n() == 2, "another unknown vein")
+    mine("Iron Deposit", 610)
+    check(n() == 2 and lua.eval("ns.db.spots[2].lastOre") == "Iron Deposit",
+          "mined 10 yd off: folded into the mined spot (%d spots)" % n())
+
+    # in a group: a party member's dot could be the one hovered
+    lua.execute("grouped = true")
+    out = hover_at(100)
+    check(n() == 2 and any("in a group" in l for l in out), "in a group: nothing saved (%s)" % out)
+    lua.execute("grouped = false")
+
+    # over a spot of an ignored ore: that's what the dot is
+    lua.execute("ns.db.ignore = {}")
+    mine("Tin Vein", 800)
+    lua.execute("ns.db.ignore['Tin Vein'] = true")
+    G.clock = G.clock + 900
+    out = hover_at(800)
+    check(n() == 3 and any("ignored" in l for l in out), "on an ignored ore's spot: nothing saved (%s)" % out)
+
+    # mining an ignored ore at an unknown vein: it was that ore, so it goes
+    hover_at(100)
+    check(n() == 4, "an unknown vein")
+    mine("Tin Vein", 102)
+    check(n() == 3, "mining an ignored ore there removes it")
+
+    # another tracking type on too: the dot may not be a vein
+    lua.execute("""C_Minimap.GetNumTrackingTypes = function() return 2 end
+      C_Minimap.GetTrackingInfo = function(i) return i == 1 and { name = 'Find Minerals', active = true, spellID = 2580 }
+        or { name = 'Find Herbs', active = true, spellID = 2383 } end
+      ns:Fire('MINIMAP_UPDATE_TRACKING')""")
+    out = hover_at(700, 900)
+    check(n() == 3 and any("another tracking type" in l for l in out),
+          "with another tracking type on: nothing saved (%s)" % out)
+    lua.execute("""C_Minimap.GetNumTrackingTypes = function() return 1 end  ns:Fire('MINIMAP_UPDATE_TRACKING')""")
+
+    # an imported spot on top of an unknown vein names it
+    hover_at(500, 900)
+    check(n() == 4, "an unknown vein to import onto")
+    lua.execute("ns:ImportSpot(1, 0.501, 0.9, 3, { 'Gold Vein' }, clock)")
+    check(n() == 4 and lua.eval("ns.db.spots[4].lastOre") == "Gold Vein" and not lua.eval("ns:IsUnknown(ns.db.spots[4])"),
+          "an import on top of an unknown vein names it")
+    lua.execute("ns:Forget(ns.db.spots[4])")
+
+    # visits to an unknown vein count for no vein type
+    lua.execute("ns:Fire('PLAYER_LOGIN')")  # starts the visit ticker (Pool.lua)
+    hover_at(100, 900)
+    G.player.x = 0.101  # a step: visits only update as you move
+    lua.execute("unk = ns.db.spots[#ns.db.spots]  for _, t in ipairs(tickers) do t.fn() end")
+    check(lua.eval("ns:IsUnknown(unk) and ns:VisitState(unk)") == "up", "standing at an unknown vein: a visit")
+    G.player.y = 0.1
+    ok = lua.eval("(pcall(function() for _, t in ipairs(tickers) do t.fn() end end))")
+    check(ok and lua.eval("ns:VisitState(unk)") is None, "walking away ends it without error")
 
 
 PROBE_STUBS = """

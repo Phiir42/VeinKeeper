@@ -109,6 +109,9 @@ function ns:ShowTooltip(owner, spot, nearby, noClick)
 		tt:AddDoubleLine(L["Last mined"], L["%s ago"]:format(self:FormatTime(time() - spot.last)), 1, 1, 1, r, g, b)
 	elseif spot.seenAt then
 		tt:AddLine(L["Seen on the minimap, not mined yet"], r, g, b)
+		if self:IsUnknown(spot) then
+			tt:AddLine(L["The game hides its name: mine it to learn the ore"], GREY, GREY, GREY)
+		end
 	else
 		tt:AddLine(L["Imported, not mined or seen yet"], r, g, b)
 	end

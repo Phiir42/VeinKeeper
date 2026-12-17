@@ -98,7 +98,8 @@ end
 -- A node's name as this client shows it: the local name learned when mining
 -- it (VeinKeeperDB.names), else the English name it's saved under.
 function ns:NodeLabel(name)
-	if name and self.db then
+	if not name then return self.L["Unknown vein"] end -- seen with its name hidden, not mined yet
+	if self.db then
 		for shown, english in pairs(self.db.names) do
 			if english == name then return shown end
 		end

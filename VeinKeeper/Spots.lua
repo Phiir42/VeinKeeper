@@ -5,8 +5,10 @@
 --                  data about a spot can outlive its index (see Links.lua)
 --   map, x, y      zone map ID and 0-1 position (used for waypoints)
 --   wx, wy, inst   world position in yards and continent (nil when unavailable)
---   ores           node name -> times mined there (0 = only seen on the minimap)
---   lastOre        the node name the pin shows
+--   ores           node name -> times mined there (0 = only seen on the minimap).
+--                  Empty for an unknown vein: a Find Minerals dot whose name
+--                  the game hid, saved until you mine it (see RecordSeenAt)
+--   lastOre        the node name the pin shows (nil for an unknown vein)
 --   first, last    time() first saved / last mined (last is nil if never mined)
 --   seenAt         time() its Find Minerals dot was last hovered
 --   imported       time() it came from another player's export (see Share.lua)
@@ -81,6 +83,10 @@ ns:On("SKILL_LINES_CHANGED", function() ScanSkill(false) end)
 
 function ns:SkillRank() return skillRank end
 
+-- An unknown vein: seen on the minimap with its name hidden, not mined yet.
+local function Unknown(spot) return next(spot.ores) == nil end
+function ns:IsUnknown(spot) return Unknown(spot) end
+
 function ns:MinSkill(spot)
 	local m
 	for name in pairs(spot.ores) do
@@ -144,6 +150,8 @@ end
 -- Hidden when no ore seen at the spot passes the ignore list and filter.
 function ns:IsShown(spot)
 	if not self.db.settings.only and not next(self.db.ignore) then return true end
+	-- an unknown vein could be any ore: shown unless one ore is picked
+	if Unknown(spot) then return not self.db.settings.only end
 	for name in pairs(spot.ores) do
 		if Passes(name) then return true end
 	end
@@ -450,6 +458,7 @@ end
 -- Seconds a vein of this ore takes to respawn, and how many samples back it
 -- (0: the setting).
 function ns:Respawn(ore)
+	if not ore then return self.db.settings.readyMin * 60, 0 end -- an unknown vein
 	local est = respawnCache[ore]
 	if est == nil then
 		local pooled = {}
@@ -781,7 +790,7 @@ local function NewSpot(mapID, x, y, wx, wy, inst, name, mined, now)
 	local db = ns.db
 	db.spots[#db.spots + 1] = {
 		id = NextId(), map = mapID, x = x, y = y, wx = wx, wy = wy, inst = inst,
-		ores = { [name] = mined and 1 or 0 }, lastOre = name, first = now,
+		ores = name and { [name] = mined and 1 or 0 } or {}, lastOre = name, first = now,
 		last = mined and now or nil, seenAt = not mined and now or nil,
 		visits = mined and 1 or 0, taps = mined and 1 or 0,
 		gx = mined and x or nil, gy = mined and y or nil, gN = mined and 1 or nil,
@@ -808,10 +817,19 @@ local Absorb -- below
 
 -- You just mined `name` where you stand; `guid` is the node's, if known.
 function ns:Record(name, guid)
-	if self.db.ignore[name] then return end
 	local mapID, x, y = self:PlayerMapPos()
 	if not mapID then return end -- instances have no map position
 	local wx, wy, inst = self:MapToWorld(mapID, x, y)
+	if self.db.ignore[name] then
+		-- an unknown vein saved here was this one: it's an ore you ignore
+		if wx then
+			self:RemoveSpots(function(s)
+				return Unknown(s) and not s.last and s.inst == inst and s.wx
+					and (s.wx - wx) ^ 2 + (s.wy - wy) ^ 2 < Gate(STAND_YARDS, SpotErr(s)) ^ 2
+			end)
+		end
+		return
+	end
 	local now = time()
 	local spot = guid and FindNode(guid)
 	if not spot then
@@ -888,8 +906,8 @@ local function Fold(into, s)
 	if into.map == s.map and s.hErr then AddHover(into, s.hx, s.hy, s.hErr, s.hBest) end
 end
 
--- Fold every never-mined spot sharing an ore with `spot` and within both
--- their errors into it. Returns true if any went. With `gone`, folded spots
+-- Fold every never-mined spot sharing an ore with `spot` (or an unknown
+-- vein: it could be any ore) and within both their errors into it. Returns true if any went. With `gone`, folded spots
 -- are only marked in it (and ones already in it skipped), for the caller to
 -- remove all at once.
 function Absorb(spot, gone)
@@ -899,7 +917,7 @@ function Absorb(spot, gone)
 	gone = gone or {}
 	-- spot moves as others fold in, so its position is read afresh each time
 	for _, t in ipairs(Near(spot.wx, spot.wy, spot.inst, true)) do
-		if t ~= spot and not gone[t] and not t.last and spot.wx and SharesOre(t, spot) then
+		if t ~= spot and not gone[t] and not t.last and spot.wx and (SharesOre(t, spot) or Unknown(t)) then
 			local dx, dy = t.wx - spot.wx, t.wy - spot.wy
 			local reach = Gate(err, SpotErr(t))
 			if dx * dx + dy * dy < reach * reach then
@@ -985,27 +1003,47 @@ local function OneGroup(spot)
 	return true
 end
 
--- A Find Minerals dot was hovered around this position, at most `err` yards
--- off, but the game hid its name (WoW Forever, since Nov 2026). Without a
--- name only a saved spot can be matched, so this never saves or moves a
--- spot: if exactly one saved spot is within both errors, its vein is up now.
--- Returns what it did, for /vk debug.
-function ns:RecordSeenAt(wx, wy, inst, err)
-	local spot
+-- A Find Minerals dot was hovered around this position (mapID, x, y on the
+-- zone map), at most `err` yards off, but the game hid its name (WoW
+-- Forever, since Nov 2026). If exactly one saved spot is within both
+-- errors, its vein is up now. If none is, the dot is saved as an unknown
+-- vein: a spot with no ore yet, which mining it (or a hover that can read
+-- its name) names. Not while you're in a group (a party member's dot could
+-- be the one hovered), not on a spot of an ore you ignore, and not when
+-- `notNew` gives a reason the dot may not be a vein. A never-mined spot's
+-- position is averaged with the hover. Returns what it did, for /vk debug.
+function ns:RecordSeenAt(wx, wy, inst, err, mapID, x, y, notNew)
+	local spot, ignored
 	for _, s in ipairs(Near(wx, wy, inst)) do
-		local ignored = true
-		for n in pairs(s.ores) do
-			if not self.db.ignore[n] then ignored = false end
-		end
-		if not ignored and sqrt((s.wx - wx) ^ 2 + (s.wy - wy) ^ 2) <= Gate(err, SpotErr(s)) then
-			if spot then return "two saved spots in reach: can't tell which" end
-			spot = s
+		if sqrt((s.wx - wx) ^ 2 + (s.wy - wy) ^ 2) <= Gate(err, SpotErr(s)) then
+			local skip = not Unknown(s)
+			for n in pairs(s.ores) do
+				if not self.db.ignore[n] then skip = false end
+			end
+			if skip then
+				ignored = true
+			else
+				if spot then return "two saved spots in reach: can't tell which" end
+				spot = s
+			end
 		end
 	end
-	if not spot then return "no saved spot in reach: nothing saved (the game hides the name)" end
 	local now = time()
+	if not spot then
+		if ignored then return "only a spot of an ignored ore in reach: nothing saved" end
+		if IsInGroup and IsInGroup() then return "no saved spot in reach, but in a group: nothing saved" end
+		if notNew then return "no saved spot in reach, but " .. notNew .. ": nothing saved" end
+		if not mapID then return "no saved spot in reach, and no map position: nothing saved" end
+		NewSpot(mapID, x, y, wx, wy, inst, nil, false, now)
+		AddHover(self.db.spots[#self.db.spots], x, y, err)
+		self:Changed()
+		return "no saved spot in reach: saved an unknown vein"
+	end
 	-- right after mining, the dot can linger a moment: that isn't "up"
 	if spot.last and now - spot.last < MULTITAP_SEC then return "the spot was just mined" end
+	-- a never-mined spot's position comes from hovers: this one counts too
+	local moved = not spot.last and spot.map == mapID and x
+	if moved then AddHover(spot, x, y, err) end
 	local wasUp = SeenUp(spot)
 	self:Fire("VK_STATE", spot, true, now, spot.last) -- for Links.lua
 	-- the first sighting since it was mined: it was back by now. Which ore is
@@ -1013,13 +1051,17 @@ function ns:RecordSeenAt(wx, wy, inst, err)
 	-- own timer is skipped too: ores not in one group at one spot may be two
 	-- neighbouring veins saved as one.
 	local learned, bracketed
-	if not wasUp and OneGroup(spot) then
+	if not wasUp and spot.last and OneGroup(spot) then
 		learned, bracketed = Sample(spot, spot.lastOre, now)
 	end
 	spot.emptyAt = nil -- up now: an earlier "empty" brackets nothing later
 	spot.seenAt = now
-	if not wasUp then self:Restyle() end
-	return ("marked a saved %s spot up%s"):format(spot.lastOre, not learned and ""
+	if moved then
+		self:Changed()
+	elseif not wasUp then
+		self:Restyle()
+	end
+	return ("marked a saved %s spot up%s"):format(spot.lastOre or "unknown vein", not learned and ""
 		or bracketed and (", a respawn sample of %ds (bracketed)"):format(learned)
 		or (", a respawn sample of %ds"):format(learned))
 end
@@ -1042,6 +1084,7 @@ function ns:ImportSpot(mapID, x, y, err, names, now)
 	local spot = Closest(wx, wy, inst, mapID, x, y, name, SEEN_REACH, nil, Skip)
 	if spot then
 		for _, n in ipairs(names) do spot.ores[n] = spot.ores[n] or 0 end
+		spot.lastOre = spot.lastOre or name -- an unknown vein: named now
 		if not spot.last and spot.map == mapID then AddHover(spot, x, y, err) end
 		return false
 	end

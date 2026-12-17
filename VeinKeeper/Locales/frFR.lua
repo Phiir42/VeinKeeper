@@ -18,6 +18,9 @@ L["%dd"] = "%d j"
 L["pins on."] = "marqueurs affichés."
 L["pins off."] = "marqueurs masqués."
 
+-- Data.lua
+L["Unknown vein"] = "Filon inconnu"
+
 -- Spots.lua
 L["saved your first vein (%s). Type /vk for options."] = "premier gisement enregistré (%s). Tapez /vk pour les options."
 L["no position here."] = "aucune position ici."
@@ -38,6 +41,7 @@ L["back in %s"] = "revient dans %s"
 L["Last mined"] = "Dernier minage"
 L["%s ago"] = "il y a %s"
 L["Seen on the minimap, not mined yet"] = "Vu sur la minicarte, pas encore miné"
+L["The game hides its name: mine it to learn the ore"] = "Le jeu cache son nom : minez-le pour connaître le minerai"
 L["Imported, not mined or seen yet"] = "Importé, ni miné ni vu"
 L["Seen up"] = "Vu disponible"
 L["Likely back in"] = "Sans doute de retour dans"

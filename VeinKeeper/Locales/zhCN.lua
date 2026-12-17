@@ -18,6 +18,9 @@ L["%dd"] = "%d天"
 L["pins on."] = "标记已开启。"
 L["pins off."] = "标记已关闭。"
 
+-- Data.lua
+L["Unknown vein"] = "未知矿脉"
+
 -- Spots.lua
 L["saved your first vein (%s). Type /vk for options."] = "已保存你的第一个矿点（%s）。输入 /vk 查看选项。"
 L["no position here."] = "此处无法获取位置。"
@@ -38,6 +41,7 @@ L["back in %s"] = "%s后刷新"
 L["Last mined"] = "上次开采"
 L["%s ago"] = "%s前"
 L["Seen on the minimap, not mined yet"] = "在小地图上见到过，尚未开采"
+L["The game hides its name: mine it to learn the ore"] = "游戏隐藏了它的名称：采集后即可知道矿石"
 L["Imported, not mined or seen yet"] = "已导入，尚未开采或见到"
 L["Seen up"] = "见到刷新"
 L["Likely back in"] = "预计刷新剩余"

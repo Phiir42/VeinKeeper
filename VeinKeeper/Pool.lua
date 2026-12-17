@@ -57,6 +57,7 @@ local function Finish(spot, hit)
 		if not up then ns:FoundEmpty(spot, a[1]) end
 		ns:Fire("VK_STATE", spot, up, a[1], a[2]) -- for Links.lua
 	end
+	if not spot.lastOre then return end -- an unknown vein: no vein type to count for
 	local c = Counts(spot.lastOre)
 	if state == "up" then
 		c[2] = c[2] + 1

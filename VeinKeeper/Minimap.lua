@@ -30,6 +30,7 @@ local scanX, scanY, scanInst
 local scanStale, viewStale = true, true
 local lastMap, lastX, lastY, lastFacing, lastZoom
 local indoors, tracking = false, false
+local otherTracking = false -- another tracking type is on beside Find Minerals
 
 ---------------------------------------------------------------------------
 -- Minimap state
@@ -49,20 +50,27 @@ local function UpdateIndoors()
 	viewStale = true
 end
 
--- Is Find Minerals the active tracking?
+-- Is Find Minerals the active tracking? And is another tracking type on
+-- too (then a dot with a hidden name may not be a vein)?
 local function FindMineralsActive()
 	if C_Minimap and C_Minimap.GetNumTrackingTypes and C_Minimap.GetTrackingInfo then
 		local findName = ns:SpellName(FIND_MINERALS)
+		local found, other = false, false
 		for i = 1, C_Minimap.GetNumTrackingTypes() do
 			-- a table on newer clients; name, texture, active, category, nested, spellID on older ones
 			local name, _, active, _, _, spellID = C_Minimap.GetTrackingInfo(i)
 			if type(name) == "table" then
 				name, active, spellID = name.name, name.active, name.spellID
 			end
-			if active and (spellID == FIND_MINERALS or (findName and name == findName)) then
-				return true
+			if active then
+				if spellID == FIND_MINERALS or (findName and name == findName) then
+					found = true
+				else
+					other = true
+				end
 			end
 		end
+		if found then return true, other end
 	end
 	if GetTrackingTexture and GetSpellTexture then
 		local tex = GetTrackingTexture()
@@ -293,7 +301,8 @@ local function Flush()
 			h.n, h.x1 - h.x0, h.y1 - h.y0, err)
 	end
 	if h.names == NAMELESS then
-		local what = ns:RecordSeenAt(wx, wy, h.inst, err)
+		local what = ns:RecordSeenAt(wx, wy, h.inst, err, h.mapID, nx, ny,
+			otherTracking and "another tracking type is on too" or nil)
 		if debug then ns:Print("  name hidden by the game: %s", what) end
 		return
 	end
@@ -486,7 +495,8 @@ local function UpdateActive()
 end
 
 local function UpdateTracking()
-	tracking = FindMineralsActive()
+	tracking, otherTracking = FindMineralsActive()
+	otherTracking = otherTracking or false
 	UpdateActive()
 end
 
